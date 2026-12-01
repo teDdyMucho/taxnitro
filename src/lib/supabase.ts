@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { guardFetch, guardedFetch } from './clientView';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
@@ -35,6 +36,11 @@ export const resetLinkError: string | null = (() => {
   return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
 })();
 
+// Read-only while staff look at a client's portal (lib/clientView.ts). Every
+// fetch goes through the guard: Supabase's below, and the app's own webhook
+// calls through the global fetch it replaces.
+guardFetch();
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage,
@@ -42,4 +48,5 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     detectSessionInUrl: Platform.OS === 'web',
   },
+  global: { fetch: guardedFetch },
 });

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { inClientView } from './clientView';
 
 // Where each person was when they last left, kept on their own device.
 //
@@ -71,7 +72,9 @@ export async function saveLastPlace(
   userId: string | undefined,
   patch: { staff?: StaffPlace; client?: ClientPlace },
 ): Promise<void> {
-  if (!userId) return;
+  // In a client view the screens hold the client's id, and one saved place per
+  // device would trade the staff member's own for it (lib/clientView.ts).
+  if (!userId || inClientView()) return;
   const current = (await loadLastPlace(userId)) ?? { userId };
   await write(JSON.stringify({ ...current, ...patch, userId }));
 }

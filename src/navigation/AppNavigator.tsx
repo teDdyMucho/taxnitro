@@ -22,6 +22,8 @@ import { TaxOnboardingScreen } from '../screens/main/TaxOnboardingScreen';
 import { dashboardForClient } from '../lib/clientDashboards';
 import { seesTaxOnboarding } from '../lib/taxOnboarding';
 import { AdminNavigator } from './AdminNavigator';
+import { ClientView, useClientView } from '../components/ClientView';
+import type { Profile } from '../db/profiles';
 import { getUnreadCount } from '../db/notifications';
 import { ClientUploadModal } from '../components/ClientUploadModal';
 import { ChatWidget } from '../components/ChatWidget';
@@ -56,6 +58,9 @@ const NAV_ITEMS: { name: TabName; label: string; active: keyof typeof Ionicons.g
 
 function WebLayout({ onLogout }: { onLogout: () => void }) {
   const { user } = useAuth();
+  // Set when a staff member is looking at this portal as the client
+  // (components/ClientView.tsx): then onLogout is the way out of that view.
+  const clientView = useClientView();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isDesktop = width >= 1024;
@@ -94,6 +99,7 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
   // Asking comes first, but only once we know the answer — an unread state
   // must not block someone who has already filled it in.
   const startUpload = () => {
+    if (clientView) { clientView.notify('Uploading is off in client view.'); return; }
     if (questionnaireDone === false) setQuestionnaireOpen(true);
     else setUploadOpen(true);
   };
@@ -143,7 +149,9 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
           <DashboardScreen
             onGo={goTab}
             onUpload={startUpload}
-            onOpenQuestionnaire={() => setQuestionnaireOpen(true)}
+            onOpenQuestionnaire={() => (clientView
+              ? clientView.notify('The monthly questionnaire is off in client view.')
+              : setQuestionnaireOpen(true))}
             questionnaireDone={questionnaireDone}
             onOpenReports={myDashboard ? () => setShowDashboard(true) : undefined}
             onOpenTaxOnboarding={taxOnboarding ? () => setShowTaxOnboarding(true) : undefined}
@@ -308,7 +316,8 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
             <Text style={web.sidebarUserName} numberOfLines={1}>{user?.name ?? 'User'}</Text>
             <Text style={web.sidebarUserEmail} numberOfLines={1}>{user?.email ?? ''}</Text>
           </View>
-          <TouchableOpacity onPress={() => setShowLogoutModal(true)} style={web.logoutBtn}>
+          {/* In a client view this leaves the view: nobody is signing out. */}
+          <TouchableOpacity onPress={() => (clientView ? onLogout() : setShowLogoutModal(true))} style={web.logoutBtn}>
             <Ionicons name="log-out-outline" size={18} color='#A89880' />
           </TouchableOpacity>
         </View>
@@ -673,7 +682,16 @@ export function AppNavigator() {
   // Staff and admin get the admin portal, and so does Team One — cut down to
   // the clients assigned to it.
   if (user?.role === 'staff' || user?.role === 'admin' || user?.role === 'team_one') {
-    return <><AdminNavigator onLogout={logout} />{stillThere}</>;
+    // "View as client": the client portal for one client, read-only, drawn in
+    // place of the admin portal until it is closed.
+    const clientView = (client: Profile, exit: () => void) => (
+      <ClientView client={client} onExit={exit}>
+        {Platform.OS === 'web'
+          ? <WebLayout onLogout={exit} />
+          : <NavigationContainer><MobileTabs onLogout={exit} /></NavigationContainer>}
+      </ClientView>
+    );
+    return <><AdminNavigator onLogout={logout} clientView={clientView} />{stillThere}</>;
   }
 
   if (Platform.OS === 'web') {

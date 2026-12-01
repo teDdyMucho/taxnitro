@@ -59,6 +59,8 @@ interface Props {
   onBack: () => void;
   /** Opens this client's financial dashboard, when one has been built. */
   onOpenDashboard?: () => void;
+  /** Opens this client's own portal as they see it, read-only. Staff and admin only. */
+  onViewAsClient?: () => void;
   /**
    * The folder that was open last time. This screen is unmounted whenever
    * another tab is shown, so where you were has to be kept above it.
@@ -573,7 +575,7 @@ function holdsFoldersInside(table: string): boolean {
 }
 
 export function ClientDocumentsScreen({
-  client, onBack, onOpenDashboard, openFolderKey = null, onFolderChange, onClientChange,
+  client, onBack, onOpenDashboard, onViewAsClient, openFolderKey = null, onFolderChange, onClientChange,
 }: Props) {
   // Phone: the header's buttons drop to a second line, and the folders go three
   // to a row. One header row of back, avatar, name, status, Update Profile and a
@@ -1252,6 +1254,12 @@ export function ClientDocumentsScreen({
             <TouchableOpacity style={[s.requestBtn, isPhone && s.headerBtnPhone]} onPress={onOpenDashboard} activeOpacity={0.85}>
               <Ionicons name="stats-chart-outline" size={14} color="#E8B923" />
               <Text style={s.requestText}>Dashboard</Text>
+            </TouchableOpacity>
+          )}
+          {onViewAsClient && (
+            <TouchableOpacity style={[s.requestBtn, isPhone && s.headerBtnPhone]} onPress={onViewAsClient} activeOpacity={0.85}>
+              <Ionicons name="eye-outline" size={14} color="#E8B923" />
+              <Text style={s.requestText}>View as client</Text>
             </TouchableOpacity>
           )}
         </View>

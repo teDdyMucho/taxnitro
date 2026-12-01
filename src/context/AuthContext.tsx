@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Platform, AppState } from 'react-native';
 import { supabase, openedFromResetLink, resetLinkError } from '../lib/supabase';
 import { BankAccount, normalizeBankAccounts } from '../db/requirements';
@@ -100,23 +100,28 @@ async function fetchProfile(userId: string, email: string): Promise<AuthUser | n
       return null;
     }
 
-    return {
-      id: userId,
-      email,
-      name: data.full_name ?? 'User',
-      clientId: data.client_id,
-      plan: data.plan ?? 'Free',
-      role: (data.role as UserRole) ?? 'client',
-      services: (Array.isArray(data.services) && data.services.length > 0 ? data.services : ['BK']) as ClientService[],
-      hasQboAccess: data.has_qbo_access ?? false,
-      // Absent until database/profiles_bank_accounts.sql is run → no accounts.
-      bankAccounts: normalizeBankAccounts(data.bank_accounts),
-      isActive: data.is_active !== false,
-    };
+    return authUserFromRow(data, userId, email);
   } catch (err: any) {
     console.error('fetchProfile:', err?.message ?? err);
     return null;
   }
+}
+
+/** A profiles row as the signed-in user it describes. */
+export function authUserFromRow(data: any, id: string, email: string): AuthUser {
+  return {
+    id,
+    email,
+    name: data.full_name ?? 'User',
+    clientId: data.client_id,
+    plan: data.plan ?? 'Free',
+    role: (data.role as UserRole) ?? 'client',
+    services: (Array.isArray(data.services) && data.services.length > 0 ? data.services : ['BK']) as ClientService[],
+    hasQboAccess: data.has_qbo_access ?? false,
+    // Absent until database/profiles_bank_accounts.sql is run → no accounts.
+    bankAccounts: normalizeBankAccounts(data.bank_accounts),
+    isActive: data.is_active !== false,
+  };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -366,4 +371,24 @@ export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
+}
+
+/**
+ * Below this, `user` is the given client: "View as client"
+ * (components/ClientView.tsx). Only the screens are told. The session, and so
+ * what the database lets through, stays the staff member's own, which is why
+ * lib/clientView.ts keeps the view read-only. Signing out from in here leaves
+ * the view instead; the idle sign-out still signs the staff member out.
+ */
+export function SignedInAs({ client, onLeave, children }: {
+  client: AuthUser; onLeave: () => void; children: React.ReactNode;
+}) {
+  const real = useAuth();
+  const value = useMemo<AuthContextValue>(() => ({
+    ...real,
+    user: client,
+    logout: async () => { onLeave(); },
+    refreshProfile: async () => {},
+  }), [real, client, onLeave]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

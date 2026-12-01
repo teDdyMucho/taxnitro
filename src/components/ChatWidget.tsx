@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { useClientView } from './ClientView';
 
 // The n8n chatbot flow. It receives one message at a time plus who sent it, and
 // answers with the assistant's reply.
@@ -103,6 +104,10 @@ function replyFrom(payload: unknown): string {
 
 export function ChatWidget() {
   const { user } = useAuth();
+  // Staff looking at a client's portal (components/ClientView.tsx). A message
+  // from here would reach the flow in the client's name but with the staff
+  // member's session, so it is not sent.
+  const clientView = useClientView();
   const { width, height } = useWindowDimensions();
   const isNarrow = width < 480;
 
@@ -137,6 +142,13 @@ export function ChatWidget() {
     if (!text || sending) return;
 
     setInput('');
+    if (clientView) {
+      setMessages(prev => [...prev,
+        { id: newId(), role: 'user', text },
+        { id: newId(), role: 'bot', text: 'The assistant is off in client view, so this was not sent.' },
+      ]);
+      return;
+    }
     setMessages(prev => [...prev, { id: newId(), role: 'user', text }]);
     setSending(true);
 
@@ -195,7 +207,7 @@ export function ChatWidget() {
       clearTimeout(timer);
       setSending(false);
     }
-  }, [input, sending, user?.id, user?.email, user?.name]);
+  }, [input, sending, clientView, user?.id, user?.email, user?.name]);
 
   // Enter sends, Shift+Enter makes a new line (web only — keyPress has no
   // modifier info on native).

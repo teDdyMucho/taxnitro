@@ -30,6 +30,7 @@ import { HowToScreen } from '../screens/main/HowToScreen';
 import { TeamOneReviewScreen } from '../screens/admin/TeamOneReviewScreen';
 import { countTeamOneItems, ESCALATION_EMAIL, type TeamOneStatus } from '../db/teamOne';
 import { countUnreadChat } from '../db/teamOneChat';
+import { openingClientView } from '../lib/clientView';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -83,7 +84,11 @@ const TAB_CONTAINER_V = 8;    // extra vertical padding inside container
 
 // ── Navigator ─────────────────────────────────────────────────────────────────
 
-export function AdminNavigator({ onLogout }: { onLogout: () => void }) {
+export function AdminNavigator({ onLogout, clientView }: {
+  onLogout: () => void;
+  /** Draws the client portal for one client, read-only ("View as client"). */
+  clientView?: (client: Profile, onExit: () => void) => React.ReactNode;
+}) {
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -105,6 +110,15 @@ export function AdminNavigator({ onLogout }: { onLogout: () => void }) {
   // Where Back on a client's page goes, when they were opened from somewhere
   // other than the client list — the dashboard's progress lists.
   const [backTo, setBackTo] = useState<AdminTab | null>(null);
+  // "View as client": whose portal is being looked at, read-only. Held here
+  // rather than on the client's page, so closing it lands back on that page.
+  const [viewingAs, setViewingAs] = useState<Profile | null>(null);
+  const exitClientView = useCallback(() => setViewingAs(null), []);
+  const viewAsClient = (client: Profile) => {
+    // Read-only from this moment, before anything of theirs renders.
+    openingClientView();
+    setViewingAs(client);
+  };
 
   // Signing out and back in is exactly when picking up where you left off
   // matters most, and React state does not survive it — so it is kept on the
@@ -188,6 +202,8 @@ export function AdminNavigator({ onLogout }: { onLogout: () => void }) {
             if (backTo) { setActiveTab(backTo); setBackTo(null); }
           }}
           onOpenDashboard={isTeamOne ? undefined : () => setShowDashboard(true)}
+          // Staff and admin only: Team One is an outside team.
+          onViewAsClient={isTeamOne || !clientView ? undefined : () => viewAsClient(selectedClient)}
           // The tray edits the client in place, so keep our copy in step.
           onClientChange={setSelectedClient}
         />
@@ -244,6 +260,9 @@ export function AdminNavigator({ onLogout }: { onLogout: () => void }) {
       case 'Profile':   return <ProfileScreen onLogout={onLogout} onOpenHowTo={() => handleTabPress('HowTo')} />;
     }
   };
+
+  // The client's portal fills the screen until it is closed.
+  if (viewingAs && clientView) return <>{clientView(viewingAs, exitClientView)}</>;
 
   // ── Desktop layout ─────────────────────────────────────────────────────────
   if (isDesktop) {

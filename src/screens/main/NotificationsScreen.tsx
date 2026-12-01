@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { useClientView } from '../../components/ClientView';
 import {
   getNotifications,
   markNotificationRead,
@@ -168,6 +169,10 @@ function NotifCard({ item, onRead, onDelete }: {
 
 export function NotificationsScreen() {
   const { user }    = useAuth();
+  // Staff looking at a client's portal. A client's notifications are readable
+  // by that client alone (database/notifications.sql), so here the list is
+  // empty and says why.
+  const clientView  = useClientView();
   const insets      = useSafeAreaInsets();
   const channelRef  = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
@@ -305,8 +310,12 @@ export function NotificationsScreen() {
               <View style={styles.emptyIcon}>
                 <Ionicons name="notifications-off-outline" size={44} color="#C4B49A" />
               </View>
-              <Text style={styles.emptyText}>No notifications yet</Text>
-              <Text style={styles.emptySubtext}>You'll be notified when documents are approved or declined</Text>
+              <Text style={styles.emptyText}>{clientView ? 'Notifications are private' : 'No notifications yet'}</Text>
+              <Text style={styles.emptySubtext}>
+                {clientView
+                  ? `Only ${clientView.name} can see their notifications, so client view can't show them.`
+                  : "You'll be notified when documents are approved or declined"}
+              </Text>
             </View>
           }
         />

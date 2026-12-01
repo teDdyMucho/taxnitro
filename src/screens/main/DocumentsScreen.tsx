@@ -57,6 +57,7 @@ const WEBHOOK_URL = 'https://primary-production-6722.up.railway.app/webhook/file
 import { supabase } from '../../lib/supabase';
 import { emailAboutMessage, emailAboutClientAction } from '../../lib/uploadEmail';
 import { clientMoveDestinations, folderLabel, isStaffDeliveryFolder } from '../../lib/folderCatalog';
+import { useClientView } from '../../components/ClientView';
 
 // ── Folder structure ──────────────────────────────────────────────────────────
 
@@ -1216,6 +1217,8 @@ let lastPlace: {
 
 export function DocumentsScreen() {
   const { user, isLoading: authLoading } = useAuth();
+  // Staff looking at this as the client (components/ClientView.tsx).
+  const clientView = useClientView();
   const insets   = useSafeAreaInsets();
   const pt = Platform.OS === 'web' ? 16 : insets.top + 12;
   const pb = Platform.OS === 'web' ? 24 : insets.bottom + 90;
@@ -1354,12 +1357,14 @@ export function DocumentsScreen() {
 
   const onRefresh = useCallback(async () => { await load(true); }, [load]);
   const markViewed = useCallback(async (doc: Document) => {
-    if (doc.status === 'viewed') return;
+    // Staff opening a file in a client view is not the client seeing it: the
+    // file keeps showing as not viewed, as it does for the client.
+    if (doc.status === 'viewed' || clientView) return;
     const table = doc.document_type ?? '';
     await updateDocumentStatus(doc.id, 'viewed', table);
     setDocuments(prev => prev.map(d => d.id === doc.id ? { ...d, status: 'viewed' } : d));
     setSelectedDoc(prev => prev?.id === doc.id ? { ...prev, status: 'viewed' } : prev);
-  }, []);
+  }, [clientView]);
 
   const subDocs = useMemo(
     () => activeSub ? documents.filter(d => d.document_type === activeSub.key) : [],
