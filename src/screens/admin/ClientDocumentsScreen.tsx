@@ -49,7 +49,7 @@ import { inviteClient } from '../../lib/adminUsers';
 import { ClientQuestionnairePanel } from '../../components/ClientQuestionnairePanel';
 import { ClientTaxOnboardingPanel } from '../../components/ClientTaxOnboardingPanel';
 import {
-  monthOf,
+  monthOf, formatMonthLabel,
   itemsForClient, requiredItemForDocName, stripRequirementPrefix,
   folderTableLabel, normalizeBankAccounts, RequiredItem, BANK_STATEMENTS_KEY,
 } from '../../db/requirements';
@@ -982,6 +982,15 @@ export function ClientDocumentsScreen({
   const totalDocs   = documents.length;
   const openFolder  = folders.find(f => f.key === activeFolderKey) ?? null;
   const unreadIn    = (rows: DocRow[]) => rows.filter(d => d.status !== 'viewed').length;
+  /** The month a file is about: the one picked at upload, else the month it came in. */
+  const monthOfDoc  = (d: DocRow) => d.period || monthOf(d.created_at);
+  // An open folder's files under a heading for each month, newest first, as
+  // the client's own Documents shows them.
+  const openDocs    = openFolder
+    ? [...openFolder.data].sort((a, b) =>
+        monthOfDoc(b).localeCompare(monthOfDoc(a))
+        || new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    : [];
 
   const dl = useDownloadSelection<DocRow>(
     useCallback((d: DocRow) => ({ url: d.document_url, name: d.displayName || d.name }), []),
@@ -1063,8 +1072,16 @@ export function ClientDocumentsScreen({
     );
   };
 
-  const renderItem = ({ item }: { item: DocRow }) => {
+  const renderItem = ({ item, index }: { item: DocRow; index: number }) => {
     const marked = dl.selected.has(item.id);
+    // The first file of each month carries the month above it.
+    const month = monthOfDoc(item);
+    const heading = (index === 0 || monthOfDoc(openDocs[index - 1]) !== month) && (
+      <View style={[s.monthHead, index > 0 && s.monthHeadGap]}>
+        <Ionicons name="calendar-outline" size={13} color="#B5905B" />
+        <Text style={s.monthHeadText}>{formatMonthLabel(month)}</Text>
+      </View>
+    );
     // While marking, the whole row is the checkbox — the per-row actions would
     // only get in the way.
     // On a phone the buttons go under the name and the status beside the date.
@@ -1093,6 +1110,8 @@ export function ClientDocumentsScreen({
       </View>
     );
     return (
+      <>
+      {heading}
       <TouchableOpacity
         style={[s.docRow, dl.selecting && marked && s.docRowMarked]}
         activeOpacity={dl.selecting ? 0.7 : 1}
@@ -1123,6 +1142,7 @@ export function ClientDocumentsScreen({
         {!isPhone && <StatusBadge status={item.status} />}
         {!isPhone && actions}
       </TouchableOpacity>
+      </>
     );
   };
 
@@ -1296,7 +1316,7 @@ export function ClientDocumentsScreen({
         /* Level 2 — the documents inside one folder */
         openFolder ? (
           <FlatList
-            data={openFolder.data}
+            data={openDocs}
             keyExtractor={d => d.id}
             renderItem={renderItem}
             contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
@@ -1343,7 +1363,7 @@ export function ClientDocumentsScreen({
                 <Text style={s.sectionLabel}>Documents</Text>
                 <DownloadSelectionBar
                   selection={dl}
-                  items={openFolder.data}
+                  items={openDocs}
                   zipName={`${clientSlug} — ${openFolder.title}`}
                   label="documents"
                 />
@@ -1634,7 +1654,12 @@ export function ClientDocumentsScreen({
       <AdminUploadModal
         fixedClient={client}
         visible={uploadOpen}
-        onClose={() => setUploadOpen(false)}
+        onClose={() => {
+          setUploadOpen(false);
+          // An upload can make a folder: a P&L goes in P&L Statement, made
+          // again if it had been deleted (FILED_BY_LABEL).
+          listSubfoldersForClient(client.email).then(setSubfolders);
+        }}
         onUploaded={d => setDocuments(prev => [d, ...prev])}
       />
 
@@ -1731,6 +1756,10 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(232,185,35,0.08)',
     borderColor: 'rgba(232,185,35,0.5)',
   },
+  // The month over the first file of each month in an open folder.
+  monthHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, paddingHorizontal: 2 },
+  monthHeadGap: { marginTop: 10 },
+  monthHeadText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, color: '#6B5E52', textTransform: 'uppercase' },
   docIcon: {
     width: 40,
     height: 40,

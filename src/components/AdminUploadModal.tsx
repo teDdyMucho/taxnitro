@@ -10,12 +10,12 @@ import { Colors } from '../constants/colors';
 import { useAuth } from '../context/AuthContext';
 import { useSheetStyles } from '../hooks/useSheetStyles';
 import { uploadDocumentToStorage, createDocumentRecord, Document } from '../db/documents';
-import { isStaffLabelFolder, staffLabelsForFolder, monthOf } from '../db/requirements';
+import { isStaffLabelFolder, staffLabelsForFolder, monthOf, filedByLabel } from '../db/requirements';
 import { PeriodPicker, shortMonthLabel } from './PeriodPicker';
 import { getAllClients, Profile } from '../db/profiles';
 import { emailAboutUploads } from '../lib/uploadEmail';
 import {
-  listSubfolders, createSubfolder, moveDocumentToSubfolder, Subfolder,
+  listSubfolders, createSubfolder, ensureNamedSubfolder, moveDocumentToSubfolder, Subfolder,
   subfolderPath,
 } from '../db/subfolders';
 import {
@@ -108,6 +108,12 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
   const [period, setPeriod] = useState<string>(monthOf());
   const [folderKey, setFolderKey] = useState<string | null>(null);
   const needsLabel   = !!folderKey && isStaffLabelFolder(folderKey);
+  // A deliverable in For Client Review goes in the client's folder of its name
+  // (FILED_BY_LABEL): the P&L in P&L Statement, and so on. Its name when so.
+  const labelHome = folderKey && filedByLabel(folderKey) && docLabel ? docLabel : null;
+  // The folder chosen now, for work that finishes after it may have changed.
+  const folderRef = useRef(folderKey);
+  folderRef.current = folderKey;
 
   // Only the folders this client actually has. Empty groups drop out.
   const services = client?.services?.length ? client.services : ['BK'];
@@ -202,6 +208,25 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
     }
   };
 
+  /**
+   * Select the client's folder for a deliverable, making it first if they have
+   * none (deleted, or never made), so the file lands in it rather than loose in
+   * the folder above. Upload makes it as well, should this not finish in time.
+   */
+  const selectHome = async (label: string) => {
+    const key = folderKey;
+    if (!client?.email || !key) return;
+    setCreatingSub(true);
+    const home = await ensureNamedSubfolder(key, label, client.email, user?.email ?? null);
+    setCreatingSub(false);
+    // Another folder chosen meanwhile: this one is not for it.
+    if (!home || folderRef.current !== key) return;
+    setSubfolders(prev => (prev.some(sf => sf.id === home.id)
+      ? prev
+      : [...prev, home].sort((a, b) => a.name.localeCompare(b.name))));
+    setSubfolder(home);
+  };
+
   const reset = () => {
     picked.forEach(revoke);
     setClient(null); setClientQuery(''); setFolderKey(null); setPicked([]);
@@ -228,6 +253,8 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
       key: string; folderKey: string; folderLabel: string;
       subfolderId: string | null; subfolderName: string | null;
       label: string | null;
+      /** With no folder picked, the folder named for the deliverable it goes in. */
+      home: string | null;
       period: string;
       files: PickedFile[];
     };
@@ -245,6 +272,7 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
         subfolderId: f.subfolderId,
         subfolderName: f.subfolderName,
         label: f.label,
+        home: !f.subfolderId && f.label && filedByLabel(f.folderKey) ? f.label : null,
         period: f.period,
         files: [f],
       });
@@ -338,6 +366,13 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
       // One at a time so the count is honest and a single bad file can't take
       // the whole batch down with it.
       for (const bucket of queued) {
+        // A deliverable queued with no folder picked goes in the one named for
+        // it, made here if it still does not exist. Failing that, the folder
+        // itself, as before.
+        const subfolderId = bucket.subfolderId
+          ?? (bucket.home
+            ? (await ensureNamedSubfolder(bucket.folderKey, bucket.home, client.email, user?.email ?? null))?.id ?? null
+            : null);
         for (const file of bucket.files) {
           const url = await uploadDocumentToStorage(client.id, bucket.folderKey, file.uri, file.name, file.mimeType);
           if (!url) { failed.push(file.name); setSent(n => n + 1); continue; }
@@ -354,13 +389,13 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
             period: file.period,
           });
           if (doc) {
-            uploaded.push(doc);
             // File it into the subfolder. createDocumentRecord has no
             // subfolder_id parameter, so this is a follow-up update; a failure
             // here leaves the file in the folder root rather than losing it.
-            if (bucket.subfolderId) {
-              await moveDocumentToSubfolder(bucket.folderKey, doc.id, bucket.subfolderId);
-            }
+            // The page behind is handed the file where it ended up, or it
+            // shows in the root until the next reload.
+            const filed = !!subfolderId && await moveDocumentToSubfolder(bucket.folderKey, doc.id, subfolderId);
+            uploaded.push(filed ? { ...doc, subfolder_id: subfolderId } : doc);
           } else failed.push(file.name);
           setSent(n => n + 1);
         }
@@ -498,7 +533,9 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
                   <>
                     <Text style={s.label}>What is this document?</Text>
                     <Text style={s.subHint}>
-                      Goes in front of the file name, so the client can tell them apart.
+                      {folderKey && filedByLabel(folderKey)
+                        ? 'The file goes in the client’s folder of that name, with this in front of the file name.'
+                        : 'Goes in front of the file name, so the client can tell them apart.'}
                     </Text>
                     <View style={s.subRow}>
                       {labelOptions.map(opt => {
@@ -509,13 +546,17 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
                             style={[s.subChip, on && s.subChipOn]}
                             onPress={() => {
                               setDocLabel(on ? null : opt);
+                              if (on) return;
                               // A Query Sheet goes in the client's Query Sheet
                               // folder when they have one, as every BK and CFO
                               // client now does; any other folder can still
                               // be picked below.
-                              const home = on ? null : subfolders.find(sf =>
+                              const home = subfolders.find(sf =>
                                 !sf.parent_subfolder_id && sf.name.trim().toLowerCase() === opt.toLowerCase());
                               if (home) setSubfolder(home);
+                              // In For Client Review it goes there even when
+                              // the folder is gone: it is made again.
+                              else if (folderKey && filedByLabel(folderKey)) void selectHome(opt);
                             }}
                             activeOpacity={0.8}
                           >
@@ -554,14 +595,18 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
                       </View>
                     ) : (
                       <View style={s.subRow}>
-                        <TouchableOpacity
-                          style={[s.subChip, !subfolder && s.subChipOn]}
-                          onPress={() => setSubfolder(null)}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="folder-outline" size={13} color={!subfolder ? '#2C2320' : Colors.textMuted} />
-                          <Text style={[s.subChipText, !subfolder && s.subChipTextOn]}>Folder root</Text>
-                        </TouchableOpacity>
+                        {/* Not for a deliverable in For Client Review: that
+                            goes in its own folder, never loose in this one. */}
+                        {!labelHome && (
+                          <TouchableOpacity
+                            style={[s.subChip, !subfolder && s.subChipOn]}
+                            onPress={() => setSubfolder(null)}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="folder-outline" size={13} color={!subfolder ? '#2C2320' : Colors.textMuted} />
+                            <Text style={[s.subChipText, !subfolder && s.subChipTextOn]}>Folder root</Text>
+                          </TouchableOpacity>
+                        )}
 
                         {subfolders.map(sf => {
                           const on = subfolder?.id === sf.id;
@@ -672,7 +717,7 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
                             )}
                             <Text style={s.dropHint} numberOfLines={1}>
                               Files go to “{FOLDER_LABEL[folderKey]}
-                              {subfolder ? ` › ${subfolder.name}` : ''}”
+                              {subfolder ? ` › ${subfolder.name}` : labelHome ? ` › ${labelHome}` : ''}”
                               {docLabel ? `, as ${docLabel}` : ''}
                               {` · ${shortMonthLabel(period)}`}
                             </Text>
@@ -697,14 +742,14 @@ export function AdminUploadModal({ visible, onClose, onUploaded, fixedClient }: 
                               <Ionicons name="folder-open" size={15} color="#B5905B" />
                               <Text style={s.folderGroupTitle} numberOfLines={1}>
                                 {bucket.folderLabel}
-                                {bucket.subfolderName ? ` › ${bucket.subfolderName}` : ''}
+                                {bucket.subfolderName ? ` › ${bucket.subfolderName}` : bucket.home ? ` › ${bucket.home}` : ''}
                                 {bucket.label ? ` · ${bucket.label}` : ''}
                                 {` · ${shortMonthLabel(bucket.period)}`}
                               </Text>
                               <Text style={s.folderGroupCount}>{bucket.files.length}</Text>
                               {!busy && (
                                 <TouchableOpacity
-                                  onPress={() => setConfirmRemove({ kind: 'group', id: bucket.key, name: [bucket.folderLabel, bucket.subfolderName, bucket.label].filter(Boolean).join(' › ') })}
+                                  onPress={() => setConfirmRemove({ kind: 'group', id: bucket.key, name: [bucket.folderLabel, bucket.subfolderName ?? bucket.home, bucket.label].filter(Boolean).join(' › ') })}
                                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                                 >
                                   <Ionicons name="close" size={15} color={Colors.textMuted} />

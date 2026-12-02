@@ -105,6 +105,30 @@ export async function createSubfolder(
 }
 
 /**
+ * The client's folder of this name in a folder, made if they have none: where
+ * a deliverable is filed (FILED_BY_LABEL in db/requirements.ts). One at the top
+ * of the folder is preferred; failing that, one moved further in. Null only if
+ * it could be neither found nor made.
+ */
+export async function ensureNamedSubfolder(
+  parentTable: string,
+  name: string,
+  ownerEmail: string,
+  createdBy: string | null,
+): Promise<Subfolder | null> {
+  const want = name.trim().toLowerCase();
+  const find = (list: Subfolder[]) =>
+    list.find(sf => !sf.parent_subfolder_id && sf.name.trim().toLowerCase() === want)
+    ?? list.find(sf => sf.name.trim().toLowerCase() === want);
+  const have = find(await listSubfolders(parentTable, ownerEmail));
+  if (have) return have;
+  const made = await createSubfolder(parentTable, name, createdBy, ownerEmail, null);
+  if (made) return made;
+  // Made by someone else in the meantime, so the unique index refused ours.
+  return find(await listSubfolders(parentTable, ownerEmail)) ?? null;
+}
+
+/**
  * Rename a subfolder. Returns the row, or null if it could not be renamed —
  * most often because the client already has one by that name in this folder,
  * which the unique index refuses.

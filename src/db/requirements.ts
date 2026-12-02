@@ -165,6 +165,22 @@ export const STAFF_UPLOAD_ITEMS: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Folders whose deliverables are filed into the client's folder of the same
+ * name, made if it is missing: a P&L in P&L Statement, a Balance Sheet in
+ * Balance Sheet, a Query Sheet in Query Sheet. Those are the three folders
+ * every BK and CFO client has under For Client Review
+ * (database/standard_subfolders.sql). Before 2 Dec 2026 the label only went in
+ * front of the file's name, so a P&L and a Balance Sheet uploaded together sat
+ * side by side in the folder itself, and staff found clients confused by it.
+ */
+export const FILED_BY_LABEL = ['bk_mr_client_review', 'cfo_mr_client_review'];
+
+/** True if a deliverable uploaded to this folder goes in the folder named for it. */
+export function filedByLabel(folderKey: string): boolean {
+  return FILED_BY_LABEL.includes(folderKey);
+}
+
 /** True if a folder is a staff-deliverable that uses a label picker on upload. */
 export function isStaffLabelFolder(folderKey: string): boolean {
   return folderKey in STAFF_UPLOAD_ITEMS;
