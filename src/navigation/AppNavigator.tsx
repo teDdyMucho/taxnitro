@@ -20,7 +20,8 @@ import { ProfileScreen } from '../screens/main/ProfileScreen';
 import { ClientDashboardScreen } from '../screens/admin/ClientDashboardScreen';
 import { TaxOnboardingScreen } from '../screens/main/TaxOnboardingScreen';
 import { dashboardForClient } from '../lib/clientDashboards';
-import { seesTaxOnboarding } from '../lib/taxOnboarding';
+import { seesTaxOnboarding, TAX_SEASON, TAX_STEPS, taxStepsDone, type TaxOnboarding } from '../lib/taxOnboarding';
+import { getTaxOnboarding } from '../db/taxOnboarding';
 import { AdminNavigator } from './AdminNavigator';
 import { ClientView, useClientView } from '../components/ClientView';
 import type { Profile } from '../db/profiles';
@@ -78,6 +79,19 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
   // who sees it yet (lib/taxOnboarding.ts).
   const [showTaxOnboarding, setShowTaxOnboarding] = useState(false);
   const taxOnboarding = seesTaxOnboarding(user);
+  // It has its own item in the side menu too (asked for on 8 Dec 2026), with
+  // the steps done beside it. Undefined until read; the onboarding page passes
+  // on each change it saves.
+  const [taxRow, setTaxRow] = useState<TaxOnboarding | null | undefined>(undefined);
+  useEffect(() => {
+    if (!taxOnboarding || !user?.email) return;
+    let live = true;
+    getTaxOnboarding(user.email, TAX_SEASON).then(r => { if (live) setTaxRow(r); });
+    return () => { live = false; };
+  }, [taxOnboarding, user?.email]);
+  const taxDone = taxStepsDone(taxRow ?? null);
+  const taxStepCount = TAX_STEPS.filter(st => taxDone[st.key]).length;
+  const taxAllDone = taxStepCount === TAX_STEPS.length;
 
   // ── The monthly questionnaire ──────────────────────────────────────────────
   // Bookkeeping and CFO clients answer a short set of questions before they
@@ -129,12 +143,22 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
   // Changing tab closes the report, so coming back lands on the tab itself
   // rather than wherever the last visit left off.
   const goTab = (name: TabName) => { setActiveTab(name); setShowDashboard(false); setShowTaxOnboarding(false); };
+  // The onboarding is drawn in the Dashboard tab, but in the menu it is an item
+  // of its own: lit while it is open, and Dashboard not.
+  const onTaxOnboarding = activeTab === 'Dashboard' && showTaxOnboarding && taxOnboarding;
+  const openTaxOnboarding = () => { setActiveTab('Dashboard'); setShowDashboard(false); setShowTaxOnboarding(true); };
 
   const renderScreen = () => {
     switch (activeTab) {
       case 'Dashboard':
         if (showTaxOnboarding && taxOnboarding) {
-          return <TaxOnboardingScreen onBack={() => setShowTaxOnboarding(false)} backLabel="Back to Dashboard" />;
+          return (
+            <TaxOnboardingScreen
+              onBack={() => setShowTaxOnboarding(false)}
+              backLabel="Back to Dashboard"
+              onRowChange={setTaxRow}
+            />
+          );
         }
         if (showDashboard && myDashboard) {
           return (
@@ -259,10 +283,10 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
         {/* Nav items */}
         <View style={web.navList}>
           {NAV_ITEMS.map(item => {
-            const isActive = activeTab === item.name;
+            const isActive = activeTab === item.name && !(item.name === 'Dashboard' && onTaxOnboarding);
             return (
+              <React.Fragment key={item.name}>
               <TouchableOpacity
-                key={item.name}
                 style={[web.navItem, isActive && web.navItemActive]}
                 onPress={() => goTab(item.name)}
                 activeOpacity={0.8}
@@ -285,6 +309,48 @@ function WebLayout({ onLogout }: { onLogout: () => void }) {
                   <View style={web.navPill}><Text style={web.navPillText}>{unreadCount}</Text></View>
                 )}
               </TouchableOpacity>
+              {/* The tax onboarding, under the Dashboard whose card it also has. */}
+              {item.name === 'Dashboard' && taxOnboarding && (
+                <TouchableOpacity
+                  style={[web.navItem, onTaxOnboarding && web.navItemActive]}
+                  onPress={openTaxOnboarding}
+                  activeOpacity={0.8}
+                >
+                  {onTaxOnboarding && <View style={web.navActiveBar} />}
+                  <View style={[web.navIconWrap, onTaxOnboarding && web.navIconWrapActive]}>
+                    <Ionicons
+                      name={onTaxOnboarding ? 'clipboard' : 'clipboard-outline'}
+                      size={18}
+                      color={onTaxOnboarding ? '#E8B923' : '#A89880'}
+                    />
+                  </View>
+                  {/* Its progress under the name, as a small bar like the
+                      Dashboard's: beside it, the count did not fit the menu's
+                      width and pushed the name onto two lines. */}
+                  <View style={web.navLabelCol}>
+                    <Text style={[web.navLabel, onTaxOnboarding && web.navLabelActive]} numberOfLines={1}>
+                      Tax Onboarding
+                    </Text>
+                    {taxRow !== undefined && (
+                      <View style={web.navProgress}>
+                        <View style={web.navProgressTrack}>
+                          <View
+                            style={[
+                              web.navProgressFill,
+                              { width: `${(taxStepCount / TAX_STEPS.length) * 100}%` as any },
+                              taxAllDone && web.navProgressFillDone,
+                            ]}
+                          />
+                        </View>
+                        <Text style={[web.navProgressText, taxAllDone && web.navProgressTextDone]}>
+                          {taxStepCount}/{TAX_STEPS.length}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              )}
+              </React.Fragment>
             );
           })}
 
@@ -849,6 +915,18 @@ const web = StyleSheet.create({
     paddingHorizontal: 5,
   },
   navPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  // The tax onboarding's progress under its name: a short bar and "1/3", in
+  // gold, and green once every step is done.
+  navLabelCol: { flex: 1, minWidth: 0 },
+  navProgress: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  navProgressTrack: {
+    flex: 1, maxWidth: 72, height: 4, borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden',
+  },
+  navProgressFill: { height: '100%', borderRadius: 2, backgroundColor: '#E8B923' },
+  navProgressFillDone: { backgroundColor: Colors.viewed },
+  navProgressText: { color: '#A89880', fontSize: 10.5, fontWeight: '700' },
+  navProgressTextDone: { color: Colors.viewed },
   sidebarUser: {
     flexDirection: 'row',
     alignItems: 'center',

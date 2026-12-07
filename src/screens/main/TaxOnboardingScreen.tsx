@@ -52,10 +52,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ── The screen: loading and saving ───────────────────────────────────────────
 
-export function TaxOnboardingScreen({ onBack, backLabel }: {
+export function TaxOnboardingScreen({ onBack, backLabel, onRowChange }: {
   /** Where the back link goes; without one there is no back link. */
   onBack?: () => void;
   backLabel?: string;
+  /** Told the onboarding as it stands, once read and after each save: the menu shows its steps done. */
+  onRowChange?: (row: TaxOnboarding | null) => void;
 }) {
   const { user } = useAuth();
   const email = user?.email ?? '';
@@ -82,6 +84,7 @@ export function TaxOnboardingScreen({ onBack, backLabel }: {
   }, [email, season]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (!loading) onRowChange?.(row); }, [row, loading, onRowChange]);
 
   // FTG accepting or sending back a document moves its slot; read again.
   useEffect(() => {
