@@ -272,9 +272,9 @@ const DJ_TROPICAL_SNO_ROWS: RowMap = {
  * Jan-Apr expenses are restated with them — February's are $4,074 where v1
  * had $3,192 — while revenue and cash are as they were.
  *
- * No credit cards on their balance sheet, so that card is absent. Sep 2026
- * reads $16,884 income against $13,254 of expense, a 21.5% margin — the three
- * figures on their own Dashboard.
+ * No credit cards on their balance sheet, so that card is absent. Nov 2026
+ * reads $16,419 income against $14,653 of expense, a 10.8% margin — the three
+ * figures on their own Dashboard (v5_Nov).
  */
 const STRONG_LITTLE_HANDS_ROWS: RowMap = {
   income: [33, 34], totalIncome: 35,
@@ -283,7 +283,10 @@ const STRONG_LITTLE_HANDS_ROWS: RowMap = {
   opexFirst: 40, opexLast: 67, opexSkip: [45], totalOpex: 69, grossProfit: 71,
   netIncome: 72,
   cash: 76, currentAssets: 78, currentLiabilities: 84,
-  draws: 92, equity: 96,
+  // v5_Nov added "Equity clearing (credit card payment)" at 92, which moved
+  // the draws from 92 to 93 and total equity from 96 to 97. Not a card
+  // balance: the workbook records no liabilities, so there is no cards row.
+  draws: 93, equity: 97,
 };
 
 /**
@@ -498,9 +501,11 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/strongLittleHandsDaycareSheetsNotes').then(m => m.STRONG_LITTLE_HANDS_DAYCARE_NOTES),
       rows: STRONG_LITTLE_HANDS_ROWS,
       forecast: 'workbook',
-      // v3_Sep closes September; the workbook forecasts Oct–Dec 2026. It
-      // corrects Net Operating Income, which v2 read above revenue less expenses.
-      lastActual: 8,
+      // v5_Nov closes November; December 2026 is a provision. It restates
+      // September's net income to $3,935.69, from v3_Sep's $3,629.94, on
+      // $305.75 less in expenses. (v3 corrected Net Operating Income, which v2
+      // read above revenue less expenses.)
+      lastActual: 10,
       cfoLevel: 'Quarterly',
     },
   },
