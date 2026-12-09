@@ -214,8 +214,9 @@ const TWO_G_THREE_B_ROWS: RowMap = {
  *
  * v5_Sep adds Gifts and Reimbursement Expense to the end of the expenses (rows
  * 73-74), so everything from TOTAL EXPENSES down sits two rows lower, and it
- * restates Feb-Aug: July's net income is -$4,752 where v4 had -$11,302. Sep
- * 2026 reads $74,287 against $60,289 at 19%, which is their own Dashboard.
+ * restates Feb-Aug: July's net income is -$4,752 where v4 had -$11,302. Nov
+ * 2026 reads $75,404 against $64,672 at 14.2%, which is their own Dashboard
+ * (v8_Nov).
  */
 const FIRST_STEP_ROWS: RowMap = {
   income: [33, 34, 35, 36], totalIncome: 37,
@@ -367,11 +368,12 @@ const ENTRIES: Entry[] = [
       // revenue and 34% above their own net income. Staff would have been
       // reading figures the workbook Paul sends them does not contain.
       forecast: 'workbook',
-      // v7_Oct closes October; the forecast runs Nov–Dec. It restates
-      // September's net income to a $14,497 loss, from v6's $13,732. (v5
-      // restated August, which v4 had at $49,790 of revenue, to $106,259 — v4's
-      // August was not yet fully booked.)
-      lastActual: 9,
+      // v8_Nov closes November; December 2026 is forecast. It restates
+      // October's net income to $2,064.16, from v7_Oct's $3,227.17, on
+      // $1,163.01 more in expenses. (v7 restated September's net income to a
+      // $14,497 loss; v5 restated August, which v4 had at $49,790 of revenue,
+      // to $106,259 — v4's August was not yet fully booked.)
+      lastActual: 10,
       cfoLevel: 'Monthly',
     },
   },
@@ -387,9 +389,10 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/firstStepSheetsNotes').then(m => m.FIRST_STEP_NOTES),
       rows: FIRST_STEP_ROWS,
       forecast: 'workbook',
-      // v7_Oct closes October; the workbook forecasts Nov–Dec 2026. Jan, Feb,
-      // Apr and Sep are restated; September's net income is $14,135.
-      lastActual: 9,
+      // v8_Nov closes November; the workbook forecasts December 2026, and
+      // restates nothing before November. (v7_Oct restated Jan, Feb, Apr and
+      // Sep; September's net income is $14,135.)
+      lastActual: 10,
       cfoLevel: 'Monthly',
     },
   },
