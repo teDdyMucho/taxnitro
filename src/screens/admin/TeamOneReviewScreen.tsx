@@ -14,20 +14,26 @@ import { unreadChats, type UnreadThread } from '../../db/teamOneChat';
 import { moveDestinations } from '../../lib/folderCatalog';
 import {
   listTeamOneItems, listTeamOneUpdates, approveItem, denyItem, escalateItem, reviseItem, noteToClient,
-  filedName, KIND_LABEL, STATUS_LABEL, ESCALATION_EMAIL,
+  resubmitItem, filedName, KIND_LABEL, STATUS_LABEL, ESCALATION_EMAIL,
   type TeamOneItem, type TeamOneUpdate, type TeamOneStatus,
 } from '../../db/teamOne';
+import { TEAM_ONE, teamName, createPartnerTeam, listPartnerTeams, type PartnerTeam } from '../../db/partners';
+import { usePartnerTeams, forgetPartnerTeams } from '../../hooks/usePartnerTeams';
+import type { ClientService } from '../../context/AuthContext';
 
-// Team One's links and files, and what FTG decided about each.
+// A partner team's links and files, and what FTG decided about each.
 //
-// Staff (the Team One tab): Camaree — "The alerts should show up requiring a
+// Staff (Partner Access): Camaree — "The alerts should show up requiring a
 // team member on the FTG side to mark the Link, or uploads as: Approved,
 // Denied, Escalate." What is waiting is the alert; the menu carries its count.
+// One team at a time, picked along the top: Team One, LaFrenz Nickle CPA…
 // Escalated items are Daja's: she sends them back for revision, or leaves the
 // client a note. Admins can act on them too, so nothing waits on one person.
 //
-// Team One (My Updates): the same items, read only — what needs fixing, what is
-// waiting, what is done.
+// A partner team (My Updates): the same items for its own team — what needs
+// fixing, what is waiting, what is done. What was turned down can go back for
+// review with a note on what changed, or be done again as a new update from
+// the client's page (asked for in Dec 2026).
 
 type Mode = 'staff' | 'team';
 type TabKey = 'waiting' | 'escalated' | 'fix' | 'done';
@@ -54,7 +60,10 @@ const STATUS_COLOR: Record<TeamOneStatus, { bg: string; text: string }> = {
   revise:    { bg: '#FEE2E2', text: '#B91C1C' },
 };
 
-const KIND_ICON = { query_sheet: 'link-outline', pnl: 'document-text-outline', balance: 'document-text-outline' } as const;
+const KIND_ICON = {
+  query_sheet: 'link-outline', pnl: 'document-text-outline', balance: 'document-text-outline',
+  tax_return: 'document-text-outline', other_tax_doc: 'documents-outline',
+} as const;
 
 function fmtDay(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -64,17 +73,27 @@ function fmtDay(iso: string | null | undefined): string {
 
 /** Where an approved item is offered to go first. */
 function suggestedFolder(item: TeamOneItem): string {
+  if (item.kind === 'tax_return') return 'tax_return_information';
+  if (item.kind === 'other_tax_doc') return 'tax_additional_docs';
   const svc = item.service.toLowerCase();
   return item.kind === 'query_sheet' ? `${svc}_mr_required_info` : `${svc}_mr_client_review`;
 }
 
-type NoteAction = 'deny' | 'escalate' | 'revise' | 'note';
-const NOTE_COPY: Record<NoteAction, { title: string; hint: string; button: string; required: boolean }> = {
-  deny:     { title: 'Deny', hint: 'Tell Team One what to fix.', button: 'Send back to Team One', required: true },
+type NoteAction = 'deny' | 'escalate' | 'revise' | 'note' | 'resubmit';
+type NoteCopy = { title: string; hint: string; button: string; required: boolean };
+/** The wording, with the team named where it is the team that hears. */
+const noteCopy = (action: NoteAction, team: string): NoteCopy => ({
+  deny:     { title: 'Deny', hint: `Tell ${team} why, and what to fix.`, button: `Send back to ${team}`, required: true },
   escalate: { title: 'Escalate to Daja', hint: 'Anything Daja should know (optional).', button: 'Escalate', required: false },
-  revise:   { title: 'Revise', hint: 'Tell Team One what to change.', button: 'Send back to Team One', required: true },
+  revise:   { title: 'Revise', hint: `Tell ${team} what to change.`, button: `Send back to ${team}`, required: true },
   note:     { title: 'Note for the client', hint: 'The client reads this and is told it is there.', button: 'Send to client', required: true },
-};
+  resubmit: {
+    title: 'Send back for review',
+    hint: 'What did you change or check? FTG reads this with the item. If it needs a new file instead, start a new update from the client’s page.',
+    button: 'Send for review',
+    required: true,
+  },
+}[action]);
 
 export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
   mode: Mode;
@@ -84,8 +103,19 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
 }) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  const [items, setItems]       = useState<TeamOneItem[]>([]);
-  const [updates, setUpdates]   = useState<TeamOneUpdate[]>([]);
+  // Read again here after a team is added, so it shows at once.
+  const readTeams = usePartnerTeams();
+  const [freshTeams, setFreshTeams] = useState<PartnerTeam[] | null>(null);
+  const teams = freshTeams ?? readTeams;
+  const isAdmin = user?.role === 'admin';
+  const [addingTeam, setAddingTeam] = useState(false);
+  // Staff look at one team at a time; a partner login is always its own team.
+  const [pickedTeam, setPickedTeam] = useState<string>(TEAM_ONE);
+  const teamKey = mode === 'team' ? (user?.partnerTeam ?? TEAM_ONE) : pickedTeam;
+  const tName = teamName(teams, teamKey);
+  const ofTeam = (row: { team?: string }) => (row.team || TEAM_ONE) === teamKey;
+  const [allItems, setItems]    = useState<TeamOneItem[]>([]);
+  const [allUpdates, setUpdates] = useState<TeamOneUpdate[]>([]);
   const [clients, setClients]   = useState<Map<string, Profile>>(new Map());
   const [loading, setLoading]   = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -94,7 +124,15 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
   const [noteFor, setNoteFor]   = useState<{ item: TeamOneItem; action: NoteAction } | null>(null);
   const [toast, setToast]       = useState<string | null>(null);
   // Chat threads with messages from the other side not read yet.
-  const [threads, setThreads]   = useState<UnreadThread[]>([]);
+  const [allThreads, setThreads] = useState<UnreadThread[]>([]);
+  // Every team's are read at once, so the chips along the top can say how
+  // many wait on each; what is shown is the team picked.
+  const items   = allItems.filter(ofTeam);
+  const updates = allUpdates.filter(ofTeam);
+  const threads = allThreads.filter(ofTeam);
+  const waitingFor = (key: string) =>
+    allItems.filter(i => (i.team || TEAM_ONE) === key && i.status === 'pending').length
+    + allThreads.filter(t => t.team === key).length;
 
   const me = { email: user?.email ?? null, name: user?.name ?? null, role: user?.role ?? null };
   const canDecideEscalated = mode === 'staff'
@@ -171,10 +209,38 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
           Due {fmtDay(due)} · Sent {fmtDay(item.created_at)}
           {mode === 'staff' && item.team_one_updates?.submitted_by ? ` by ${item.team_one_updates.submitted_by}` : ''}
         </Text>
-        {item.review_note ? <Text style={s.reviewNote}>“{item.review_note}”</Text> : null}
+        {item.review_note ? (
+          <Text style={s.reviewNote}>{mode === 'team' ? 'FTG: ' : ''}“{item.review_note}”</Text>
+        ) : null}
+        {/* What the team said when it sent the item back for review. */}
+        {item.partner_note ? (
+          <Text style={s.partnerNote}>
+            {mode === 'team' ? 'You' : tName}, sending it back{item.resubmitted_at ? ` on ${fmtDay(item.resubmitted_at)}` : ''}: “{item.partner_note}”
+          </Text>
+        ) : null}
         {item.status === 'approved' && item.filed_table ? (
           <Text style={s.meta}>Filed as “{filedName(item)}”</Text>
         ) : null}
+
+        {/* Turned down: answer with a note and send it back, or do it again as a new update. */}
+        {mode === 'team' && (item.status === 'denied' || item.status === 'revise') && (
+          <View style={s.actions}>
+            <TouchableOpacity style={[s.act, s.actApprove]} onPress={() => setNoteFor({ item, action: 'resubmit' })} activeOpacity={0.8}>
+              <Ionicons name="return-up-forward" size={14} color="#15803D" />
+              <Text style={[s.actText, { color: '#15803D' }]}>Add a note and resend</Text>
+            </TouchableOpacity>
+            {onOpenClient && clients.get(item.client_email) && (
+              <TouchableOpacity
+                style={[s.act, s.actEscalate]}
+                onPress={() => onOpenClient(clients.get(item.client_email)!)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="add-circle-outline" size={14} color="#6D28D9" />
+                <Text style={[s.actText, { color: '#6D28D9' }]}>New update</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {mode === 'staff' && item.status === 'pending' && (
           <View style={s.actions}>
@@ -210,13 +276,37 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
   return (
     <View style={s.root}>
       <LinearGradient colors={['#3A3131', '#4A3E3E', '#3A3131']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.header, { paddingTop: insets.top + 16 }]}>
-        <Text style={s.title}>{mode === 'staff' ? 'Team One' : 'My Updates'}</Text>
+        <Text style={s.title}>{mode === 'staff' ? 'Partner Access' : 'My Updates'}</Text>
         <Text style={s.sub}>
           {mode === 'staff'
-            ? 'Links and files from Team One, waiting on a decision.'
+            ? `Links and files from ${tName}, waiting on a decision.`
             : 'What you sent, and what FTG decided.'}
         </Text>
       </LinearGradient>
+
+      {/* Staff: which team. The count is what waits on FTG: items and new messages.
+          An admin can add a team, under a name of its own. */}
+      {mode === 'staff' && (teams.length > 1 || isAdmin) && (
+        <View style={s.teamBar}>
+          {teams.map(t => {
+            const on = t.key === teamKey;
+            const n = waitingFor(t.key);
+            return (
+              <TouchableOpacity key={t.key} style={[s.teamChip, on && s.teamChipOn]} onPress={() => setPickedTeam(t.key)} activeOpacity={0.8}>
+                <Ionicons name={on ? 'briefcase' : 'briefcase-outline'} size={14} color={on ? '#E8B923' : Colors.textMuted} />
+                <Text style={[s.teamChipText, on && s.teamChipTextOn]} numberOfLines={1}>{t.name}</Text>
+                {n > 0 && <View style={s.teamCount}><Text style={s.teamCountText}>{n}</Text></View>}
+              </TouchableOpacity>
+            );
+          })}
+          {isAdmin && (
+            <TouchableOpacity style={[s.teamChip, s.teamAdd]} onPress={() => setAddingTeam(true)} activeOpacity={0.8}>
+              <Ionicons name="add" size={15} color={Colors.primaryDark} />
+              <Text style={[s.teamChipText, { color: Colors.primaryDark }]}>Add team</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <View style={s.tabBar}>
         {tabs.map(t => {
@@ -242,12 +332,12 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
               where the thread is. */}
           {threads.length > 0 && (
             <View style={s.dates}>
-              <Text style={s.datesTitle}>New messages{mode === 'staff' ? ' from Team One' : ' from FTG'}</Text>
+              <Text style={s.datesTitle}>New messages{mode === 'staff' ? ` from ${tName}` : ' from FTG'}</Text>
               {threads.map(t => {
                 const c = clients.get(t.client_email);
                 return (
                   <TouchableOpacity
-                    key={t.client_email}
+                    key={`${t.team}|${t.client_email}`}
                     style={s.dateRow}
                     onPress={() => { if (c) onOpenClient?.(c); }}
                     disabled={!c || !onOpenClient}
@@ -306,7 +396,7 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
 
       {noteFor && (
         <NoteSheet
-          action={noteFor.action}
+          copy={noteCopy(noteFor.action, tName)}
           onClose={() => setNoteFor(null)}
           onSend={async text => {
             const { item, action } = noteFor;
@@ -315,15 +405,33 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
               action === 'deny'     ? await denyItem(item.id, text, me) :
               action === 'escalate' ? await escalateItem(item.id, text, me) :
               action === 'revise'   ? await reviseItem(item.id, text, me) :
+              action === 'resubmit' ? await resubmitItem(item, text, client?.full_name, { key: teamKey, name: tName }) :
               client                ? await noteToClient(item, text, client, me) : false;
             if (ok) {
               setNoteFor(null);
               await afterChange(
                 action === 'escalate' ? 'Escalated to Daja.'
                   : action === 'note' ? 'Note sent to the client.'
-                  : 'Sent back to Team One.');
+                  : action === 'resubmit' ? 'Sent back to FTG for review.'
+                  : `Sent back to ${tName}.`);
             }
             return ok;
+          }}
+        />
+      )}
+
+      {addingTeam && (
+        <AddTeamSheet
+          onClose={() => setAddingTeam(false)}
+          onAdd={async (name, services) => {
+            const made = await createPartnerTeam(name, services, user?.email ?? null);
+            if (!made) return false;
+            forgetPartnerTeams();
+            setFreshTeams(await listPartnerTeams());
+            setPickedTeam(made.key);
+            setAddingTeam(false);
+            showToast(`${made.name} added. Invite its logins on the Staff page, then give it clients.`);
+            return true;
           }}
         />
       )}
@@ -332,6 +440,68 @@ export function TeamOneReviewScreen({ mode, onChanged, onOpenClient }: {
         <View style={s.toast}><Text style={s.toastText}>{toast}</Text></View>
       )}
     </View>
+  );
+}
+
+// ── Add a partner team ───────────────────────────────────────────────────────
+
+const ALL_SERVICES: ClientService[] = ['TAX', 'YER', 'BK', 'CFO'];
+
+function AddTeamSheet({ onClose, onAdd }: {
+  onClose: () => void;
+  onAdd: (name: string, services: ClientService[]) => Promise<boolean>;
+}) {
+  const sheet = useSheetStyles('md');
+  const [name, setName]         = useState('');
+  const [services, setServices] = useState<ClientService[]>([]);
+  const [busy, setBusy]         = useState(false);
+  const [failed, setFailed]     = useState(false);
+  const blocked = !name.trim() || services.length === 0 || busy;
+  const toggle = (svc: ClientService) =>
+    setServices(prev => (prev.includes(svc) ? prev.filter(x => x !== svc) : [...prev, svc]));
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={[m.overlay, sheet.overlay]} onPress={busy ? undefined : onClose}>
+        <Pressable style={[m.sheet, sheet.sheet]} onPress={() => {}}>
+          <View style={m.handle} />
+          <Text style={m.title}>Add a partner team</Text>
+          <Text style={m.sub}>
+            An outside team that sees only the clients you give it, and only for the services it does.
+          </Text>
+          <TextInput
+            style={[m.input, { minHeight: 0 }]}
+            value={name}
+            onChangeText={t => { setName(t); setFailed(false); }}
+            placeholder="Team name, e.g. LaFrenz Nickle CPA"
+            placeholderTextColor={Colors.textMuted}
+          />
+          <Text style={m.sub}>What it works on</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {ALL_SERVICES.map(svc => {
+              const on = services.includes(svc);
+              return (
+                <TouchableOpacity key={svc} style={[m.folder, on && m.folderOn]} onPress={() => toggle(svc)} activeOpacity={0.8}>
+                  <Ionicons name={on ? 'checkbox' : 'square-outline'} size={16} color={on ? Colors.primary : Colors.textMuted} />
+                  <Text style={[m.folderText, on && { color: Colors.textPrimary, fontWeight: '700' }]}>{svc}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {failed && <Text style={m.error}>Could not add it. A team by that name may already exist.</Text>}
+          <View style={m.row}>
+            <TouchableOpacity style={m.cancelBtn} onPress={onClose} disabled={busy}><Text style={m.cancelText}>Cancel</Text></TouchableOpacity>
+            <TouchableOpacity
+              style={[m.sendBtn, blocked && { opacity: 0.5 }]}
+              disabled={blocked}
+              onPress={async () => { setBusy(true); setFailed(false); const ok = await onAdd(name, services); setBusy(false); if (!ok) setFailed(true); }}
+            >
+              {busy ? <ActivityIndicator color="#3A3131" size="small" /> : <Text style={m.sendText}>Add team</Text>}
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -391,13 +561,12 @@ function ApproveSheet({ item, client, onClose, onApprove }: {
 
 // ── Deny, escalate, revise, or a note for the client ─────────────────────────
 
-function NoteSheet({ action, onClose, onSend }: {
-  action: NoteAction;
+function NoteSheet({ copy, onClose, onSend }: {
+  copy: NoteCopy;
   onClose: () => void;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const sheet = useSheetStyles('md');
-  const copy = NOTE_COPY[action];
   const [text, setText]   = useState('');
   const [busy, setBusy]   = useState(false);
   const [failed, setFailed] = useState(false);
@@ -465,6 +634,19 @@ const s = StyleSheet.create({
   link: { color: '#1D4ED8', fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
   meta: { color: Colors.textMuted, fontSize: 12 },
   reviewNote: { color: Colors.textSecondary, fontSize: 13, fontStyle: 'italic' },
+  partnerNote: { color: '#1E3A8A', fontSize: 13, fontStyle: 'italic' },
+  // The teams along the top, for staff.
+  teamBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 14 },
+  teamChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 9, paddingHorizontal: 14,
+    borderRadius: 999, backgroundColor: Colors.bgMid, borderWidth: 1, borderColor: Colors.border, maxWidth: '100%',
+  },
+  teamChipOn: { backgroundColor: '#3A3131', borderColor: '#3A3131' },
+  teamAdd: { borderStyle: 'dashed', borderColor: 'rgba(181,144,91,0.7)', backgroundColor: 'transparent' },
+  teamChipText: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  teamChipTextOn: { color: '#FFFFFF' },
+  teamCount: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, backgroundColor: Colors.error, alignItems: 'center', justifyContent: 'center' },
+  teamCountText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
   actApprove: { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' },

@@ -23,7 +23,8 @@ import {
   BankAccountsField, cleanBankAccounts, hasIncompleteBankAccount,
 } from './BankAccountsField';
 import { useAuth } from '../context/AuthContext';
-import { TEAM_ONE_SERVICES, getTeamOneServices, setTeamOneServices } from '../db/teamOne';
+import { TEAM_ONE_SERVICES, getPartnerAssignments, setTeamOneServices } from '../db/teamOne';
+import { usePartnerTeams } from '../hooks/usePartnerTeams';
 import { emailTeamOneAbout } from '../lib/activityEmail';
 import { setClientPassword } from '../lib/adminUsers';
 import { pullFromTaxNitro, describePull } from '../lib/taxNitro';
@@ -147,23 +148,30 @@ export function ClientManageModal({
     Array.isArray(client.services) && client.services.length > 0 ? client.services : ['BK']
   );
   const [hasQbo, setHasQbo]       = useState(client.has_qbo_access ?? false);
-  // Team One access — Camaree: staff "select and deselect Team One Access to
-  // different clients and their respective folders over time". Per service:
-  // ticking BK lets Team One see this client's BK folders and nothing else.
+  // Partner access — Camaree: staff "select and deselect Team One Access to
+  // different clients and their respective folders over time". Per team and
+  // service: ticking BK under Team One lets Team One see this client's BK
+  // folders and nothing else. Each team is offered only what it does
+  // (LaFrenz Nickle CPA: TAX).
   const { user: me } = useAuth();
-  const [teamOne, setTeamOne]             = useState<ClientService[]>([]);
-  const [teamOneSaved, setTeamOneSaved]   = useState<ClientService[]>([]);
+  const teams = usePartnerTeams();
+  const [access, setAccess]           = useState<Record<string, ClientService[]>>({});
+  const [accessSaved, setAccessSaved] = useState<Record<string, ClientService[]>>({});
   useEffect(() => {
     let live = true;
-    getTeamOneServices(client.email).then(list => {
+    getPartnerAssignments(client.email).then(byTeam => {
       if (!live) return;
-      setTeamOne(list);
-      setTeamOneSaved(list);
+      setAccess(byTeam);
+      setAccessSaved(byTeam);
     });
     return () => { live = false; };
   }, [client.email]);
-  const toggleTeamOne = (svc: ClientService) =>
-    setTeamOne(prev => (prev.includes(svc) ? prev.filter(s => s !== svc) : [...prev, svc]));
+  const toggleAccess = (team: string, svc: ClientService) =>
+    setAccess(prev => {
+      const list = prev[team] ?? [];
+      return { ...prev, [team]: list.includes(svc) ? list.filter(s => s !== svc) : [...list, svc] };
+    });
+  const sameList = (a: ClientService[] = [], b: ClientService[] = []) => [...a].sort().join() === [...b].sort().join();
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(
     normalizeBankAccounts(client.bank_accounts)
   );
@@ -212,22 +220,28 @@ export function ClientManageModal({
       ...(nameChanged ? { first_name: first.trim() || null, last_name: last.trim() || null } : {}),
       ...(progressChanged ? { service_progress: progress } : {}),
     });
-    // Written only when it changed, so editing a client on a database without
-    // team_one_access.sql still saves.
-    const teamOneChanged = [...teamOne].sort().join() !== [...teamOneSaved].sort().join();
-    const teamOneOk = !ok || !teamOneChanged
-      || await setTeamOneServices(client.email, teamOne, me?.email ?? null);
-    if (ok && teamOneChanged && teamOneOk) {
-      // Team One hears when it is given a client, or more of one; not when access is taken away.
-      if (teamOne.some(s => !teamOneSaved.includes(s))) emailTeamOneAbout(client.email, 'access');
-      setTeamOneSaved(teamOne);
+    // Written only for a team whose access changed, so editing a client on a
+    // database without team_one_access.sql still saves.
+    let accessOk = true;
+    const failedTeams: string[] = [];
+    if (ok) {
+      for (const t of teams) {
+        const now = access[t.key] ?? [];
+        const before = accessSaved[t.key] ?? [];
+        if (sameList(now, before)) continue;
+        const saved = await setTeamOneServices(client.email, now, me?.email ?? null, t.key);
+        if (!saved) { accessOk = false; failedTeams.push(t.name); continue; }
+        // A team hears when it is given a client, or more of one; not when access is taken away.
+        if (now.some(s => !before.includes(s))) emailTeamOneAbout(client.email, 'access', { key: t.key, name: t.name });
+        setAccessSaved(prev => ({ ...prev, [t.key]: now }));
+      }
     }
     setSaving(false);
-    if (ok && !teamOneOk) {
-      showToast('Client updated, but Team One access did not save');
+    if (ok && !accessOk) {
+      showToast(`Client updated, but ${failedTeams.join(' and ')} access did not save`);
     }
     if (ok) {
-      if (teamOneOk) showToast('Client updated successfully');
+      if (accessOk) showToast('Client updated successfully');
       onSave({
         ...client, full_name: name, first_name: first.trim() || null, last_name: last.trim() || null,
         company_name: company.trim() || null, plan, is_active: isActive, account_status: status,
@@ -421,35 +435,44 @@ export function ClientManageModal({
               </View>
             )}
 
-            {/* Team One access. One choice per service this client takes, plus any
-                Team One still holds for a service they have since dropped, so it
-                can be taken back. */}
-            <View style={mm.field}>
-              <Text style={mm.label}>Team One Access</Text>
-              <View style={isPhone ? mm.svcRowPhone : mm.planRow}>
-                {TEAM_ONE_SERVICES.filter(svc => services.includes(svc) || teamOne.includes(svc)).map(svc => {
-                  const isOn = teamOne.includes(svc);
-                  return (
-                    <TouchableOpacity
-                      key={svc}
-                      style={[isPhone ? mm.svcBtnPhone : mm.svcBtn, isOn && mm.teamOneOn]}
-                      onPress={() => toggleTeamOne(svc)}
-                      activeOpacity={0.75}
-                    >
-                      <Ionicons name={isOn ? 'checkbox' : 'square-outline'} size={16} color={isOn ? '#334155' : Colors.textMuted} />
-                      <Text style={[mm.svcText, isOn && { color: Colors.textPrimary, fontWeight: '700' }]}>
-                        {SERVICE_LABEL[svc]}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <Text style={mm.qboHint}>
-                {teamOne.length
-                  ? 'Team One sees this client and only the folders ticked here.'
-                  : 'Not assigned to Team One. Tick a service to let Team One see its folders.'}
-              </Text>
-            </View>
+            {/* Partner access, a row per team. Each offers the services that team
+                does and this client takes, plus any it still holds for a service
+                the client has since dropped, so it can be taken back. A team
+                with nothing to offer this client is left out. */}
+            {teams.map(t => {
+              const mine = access[t.key] ?? [];
+              const offered = TEAM_ONE_SERVICES.filter(svc =>
+                (t.services.includes(svc) && services.includes(svc)) || mine.includes(svc));
+              if (!offered.length) return null;
+              return (
+                <View key={t.key} style={mm.field}>
+                  <Text style={mm.label}>{t.name} Access</Text>
+                  <View style={isPhone ? mm.svcRowPhone : mm.planRow}>
+                    {offered.map(svc => {
+                      const isOn = mine.includes(svc);
+                      return (
+                        <TouchableOpacity
+                          key={svc}
+                          style={[isPhone ? mm.svcBtnPhone : mm.svcBtn, isOn && mm.teamOneOn]}
+                          onPress={() => toggleAccess(t.key, svc)}
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons name={isOn ? 'checkbox' : 'square-outline'} size={16} color={isOn ? '#334155' : Colors.textMuted} />
+                          <Text style={[mm.svcText, isOn && { color: Colors.textPrimary, fontWeight: '700' }]}>
+                            {SERVICE_LABEL[svc]}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={mm.qboHint}>
+                    {mine.length
+                      ? `${t.name} sees this client and only the folders ticked here.`
+                      : `Not assigned to ${t.name}. Tick a service to let ${t.name} see its folders.`}
+                  </Text>
+                </View>
+              );
+            })}
 
             {/* Bank accounts — one required "Bank Statements" slot per account */}
             <BankAccountsField value={bankAccounts} onChange={setBankAccounts} />

@@ -10,23 +10,35 @@ import { useAuth } from '../context/AuthContext';
 import { useSheetStyles } from '../hooks/useSheetStyles';
 import type { Profile } from '../db/profiles';
 import {
-  UPDATE_SERVICES, hasStatements, submitTeamOneUpdate,
+  UPDATE_SERVICES, hasStatements, hasTaxFiles, submitTeamOneUpdate,
   type UpdateService, type UpdateEntry, type PickedDoc,
 } from '../db/teamOne';
+import { TEAM_ONE, teamName } from '../db/partners';
+import { usePartnerTeams } from '../hooks/usePartnerTeams';
 import { DateField, isIsoDate } from './DateField';
 
-// Team One's update for one client — Camaree:
+// A partner team's update for one client — Camaree:
 //   Select Service: TAX, BK or CFO
 //   Estimated Completion Date: (Select Date for each service selected)
 //   If BK or CFO selected then: Query Sheet (a link), PNL (upload), Balance (upload)
+// and, for LaFrenz Nickle CPA's TAX work (Dec 2026): upload Tax Returns, upload
+// Other Tax Documents. Every team gets those with TAX, and each is optional.
 //
-// Only the services this client is assigned to Team One for are offered.
+// Only the services this client is assigned to the team for are offered.
 // Everything sent waits for FTG staff to review it.
 
 const SERVICE_LABEL: Record<UpdateService, string> = { TAX: 'TAX', BK: 'Bookkeeping', CFO: 'CFO' };
 
-interface Draft { date: string; link: string; pnl: PickedDoc | null; balance: PickedDoc | null }
-const emptyDraft = (): Draft => ({ date: '', link: '', pnl: null, balance: null });
+interface Draft {
+  date: string;
+  link: string;
+  pnl: PickedDoc | null;
+  balance: PickedDoc | null;
+  taxReturns: PickedDoc[];
+  otherTaxDocs: PickedDoc[];
+}
+const emptyDraft = (): Draft => ({ date: '', link: '', pnl: null, balance: null, taxReturns: [], otherTaxDocs: [] });
+type FileList = 'taxReturns' | 'otherTaxDocs';
 
 // Today where the person is. toISOString() gave the UTC day: yesterday for a
 // Manila morning, tomorrow for a US evening, which then barred today.
@@ -39,13 +51,15 @@ const looksLikeLink = (v: string) => /^https?:\/\/\S+\.\S+/i.test(v.trim());
 export function TeamOneUpdateModal({ visible, client, services, onClose, onSent }: {
   visible: boolean;
   client: Profile;
-  /** What Team One is assigned for this client. */
+  /** What the team is assigned for this client. */
   services: string[];
   onClose: () => void;
   onSent?: () => void;
 }) {
   const { user } = useAuth();
   const sheet = useSheetStyles('md');
+  const teams = usePartnerTeams();
+  const teamKey = user?.partnerTeam ?? TEAM_ONE;
   const offered = UPDATE_SERVICES.filter(s => services.includes(s));
   const [picked, setPicked] = useState<UpdateService[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -69,6 +83,16 @@ export function TeamOneUpdateModal({ visible, client, services, onClose, onSent 
     patch(svc, { [which]: { uri: a.uri, name: a.name, mimeType: a.mimeType ?? 'application/octet-stream' } });
   };
 
+  // The tax returns and other tax documents: as many files as there are.
+  const addFiles = async (svc: UpdateService, which: FileList) => {
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: true });
+    if (r.canceled || !r.assets?.length) return;
+    const more = r.assets.map(a => ({ uri: a.uri, name: a.name, mimeType: a.mimeType ?? 'application/octet-stream' }));
+    patch(svc, { [which]: [...draftOf(svc)[which], ...more] });
+  };
+  const dropFile = (svc: UpdateService, which: FileList, i: number) =>
+    patch(svc, { [which]: draftOf(svc)[which].filter((_, j) => j !== i) });
+
   // What still stops it being sent, if anything.
   const problem = (() => {
     if (picked.length === 0) return 'Pick at least one service.';
@@ -86,11 +110,16 @@ export function TeamOneUpdateModal({ visible, client, services, onClose, onSent 
     setError(null);
     const entries: UpdateEntry[] = picked.map(svc => {
       const d = draftOf(svc);
-      return hasStatements(svc)
-        ? { service: svc, estCompletion: d.date, querySheetUrl: d.link, pnl: d.pnl, balance: d.balance }
-        : { service: svc, estCompletion: d.date };
+      if (hasStatements(svc)) {
+        return { service: svc, estCompletion: d.date, querySheetUrl: d.link, pnl: d.pnl, balance: d.balance };
+      }
+      if (hasTaxFiles(svc)) {
+        return { service: svc, estCompletion: d.date, taxReturns: d.taxReturns, otherTaxDocs: d.otherTaxDocs };
+      }
+      return { service: svc, estCompletion: d.date };
     });
-    const res = await submitTeamOneUpdate(client.email, entries, user?.email ?? null, client.full_name);
+    const res = await submitTeamOneUpdate(client.email, entries, user?.email ?? null, client.full_name,
+      { key: teamKey, name: teamName(teams, teamKey) });
     setBusy(false);
     if (res.ok) {
       setDone(true);
@@ -114,6 +143,27 @@ export function TeamOneUpdateModal({ visible, client, services, onClose, onSent 
           </TouchableOpacity>
         )}
       </TouchableOpacity>
+    );
+  };
+
+  const fileList = (svc: UpdateService, which: FileList, label: string) => {
+    const docs = draftOf(svc)[which];
+    return (
+      <View style={{ gap: 6 }}>
+        {docs.map((doc, i) => (
+          <View key={`${doc.name}-${i}`} style={[t1.pick, t1.pickOn]}>
+            <Ionicons name="document-text" size={16} color={Colors.primaryDark} />
+            <Text style={t1.pickText} numberOfLines={1}>{doc.name}</Text>
+            <TouchableOpacity onPress={() => dropFile(svc, which, i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={16} color={Colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        ))}
+        <TouchableOpacity style={t1.pick} onPress={() => addFiles(svc, which)} activeOpacity={0.85}>
+          <Ionicons name="cloud-upload-outline" size={16} color={Colors.primaryDark} />
+          <Text style={t1.pickText} numberOfLines={1}>{docs.length ? `Add more ${label}` : `Upload ${label}`}</Text>
+        </TouchableOpacity>
+      </View>
     );
   };
 
@@ -175,6 +225,14 @@ export function TeamOneUpdateModal({ visible, client, services, onClose, onSent 
                         {fileRow(svc, 'pnl', 'the P&L')}
                         <Text style={t1.fieldLabel}>Balance Sheet</Text>
                         {fileRow(svc, 'balance', 'the balance sheet')}
+                      </>
+                    )}
+                    {hasTaxFiles(svc) && (
+                      <>
+                        <Text style={t1.fieldLabel}>Tax Returns</Text>
+                        {fileList(svc, 'taxReturns', 'tax returns')}
+                        <Text style={t1.fieldLabel}>Other Tax Documents</Text>
+                        {fileList(svc, 'otherTaxDocs', 'other tax documents')}
                       </>
                     )}
                   </View>

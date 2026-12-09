@@ -31,12 +31,19 @@ export type ClientNews = 'accepted' | 'declined' | 'replies' | 'notes';
 /** What Team One hears about. sent_back is denied, or sent back by Daja to revise. */
 export type TeamOneNews = 'messages' | 'approved' | 'sent_back' | 'escalated' | 'noted' | 'access';
 
-type Audience = 'client' | 'team_one' | 'ftg';
+// 'partner' is any outside team other than Team One (database/partner_teams.sql).
+// n8n emails 'team_one' to Team One's logins, as before; it learns 'partner',
+// which goes to the named team's logins only, when its flow is updated. Until
+// then that news is not emailed, rather than reaching Team One.
+type Audience = 'client' | 'team_one' | 'partner' | 'ftg';
 
 interface Batch {
   audience: Audience;
   clientEmail: string;
   clientName: string;
+  /** The partner team it is about: its key and its name. Null for a client's own news. */
+  team: string | null;
+  teamName: string | null;
   counts: Record<string, number>;
   /** FTG only: Team One's update, a line per service. */
   updates: string[];
@@ -63,6 +70,8 @@ function send(key: string, leaving = false): void {
         audience: b.audience,
         client_email: b.clientEmail,
         client_name: b.clientName,
+        team: b.team,
+        team_name: b.teamName,
         counts: b.counts,
         updates: b.updates,
         messages: b.messages,
@@ -79,13 +88,18 @@ function hold(
   clientEmail: string | null | undefined,
   add: (b: Batch) => void,
   clientName?: string | null,
+  team: { key: string; name: string | null } | null = null,
 ): void {
   const email = clientEmail?.trim().toLowerCase();
   if (!email) return;
-  const key = `${audience}|${email}`;
+  // Two teams' news about the same client are two emails, to two teams.
+  const key = `${audience}|${team?.key ?? ''}|${email}`;
   let b = waiting.get(key);
   if (!b) {
-    b = { audience, clientEmail: email, clientName: '', counts: {}, updates: [], messages: [], since: Date.now(), timer: null };
+    b = {
+      audience, clientEmail: email, clientName: '', team: team?.key ?? null, teamName: team?.name ?? null,
+      counts: {}, updates: [], messages: [], since: Date.now(), timer: null,
+    };
     waiting.set(key, b);
   }
   add(b);
@@ -101,21 +115,39 @@ export function emailClientAbout(clientEmail: string | null | undefined, what: C
   hold('client', clientEmail, tally(what));
 }
 
-/** Tell Team One about one of its clients. */
-export function emailTeamOneAbout(clientEmail: string | null | undefined, what: TeamOneNews): void {
-  hold('team_one', clientEmail, tally(what));
+/** A partner team as these emails name it. Team One's news goes out exactly as before teams. */
+export interface EmailTeam { key: string; name: string | null }
+const isTeamOne = (team?: EmailTeam | null) => !team || team.key === 'team_one';
+/** FTG's email about another team says which team on each line. */
+const byTeam = (team: EmailTeam | null | undefined, line: string) =>
+  isTeamOne(team) ? line : `${team!.name ?? team!.key}: ${line}`;
+
+/** Tell a partner team about one of its clients: Team One, or the team named. */
+export function emailTeamOneAbout(clientEmail: string | null | undefined, what: TeamOneNews, team?: EmailTeam | null): void {
+  if (isTeamOne(team)) hold('team_one', clientEmail, tally(what));
+  else hold('partner', clientEmail, tally(what), undefined, team);
 }
 
-/** Tell FTG Team One sent an update: a line per service, as it reads in the email. */
-export function emailFtgTeamOneUpdate(clientEmail: string | null | undefined, clientName: string | null | undefined, lines: string[]): void {
-  const kept = lines.map(l => l.trim()).filter(Boolean);
-  if (kept.length) hold('ftg', clientEmail, b => { b.updates.push(...kept); }, clientName);
+/** Tell FTG a partner team sent an update: a line per service, as it reads in the email. */
+export function emailFtgTeamOneUpdate(
+  clientEmail: string | null | undefined,
+  clientName: string | null | undefined,
+  lines: string[],
+  team?: EmailTeam | null,
+): void {
+  const kept = lines.map(l => l.trim()).filter(Boolean).map(l => byTeam(team, l));
+  if (kept.length) hold('ftg', clientEmail, b => { b.updates.push(...kept); }, clientName, isTeamOne(team) ? null : team);
 }
 
-/** Tell FTG Team One wrote in a client's chat. */
-export function emailFtgTeamOneMessage(clientEmail: string | null | undefined, clientName: string | null | undefined, message: string): void {
+/** Tell FTG a partner team wrote in a client's chat. */
+export function emailFtgTeamOneMessage(
+  clientEmail: string | null | undefined,
+  clientName: string | null | undefined,
+  message: string,
+  team?: EmailTeam | null,
+): void {
   const text = message.trim();
-  if (text) hold('ftg', clientEmail, b => { b.messages.push(text); }, clientName);
+  if (text) hold('ftg', clientEmail, b => { b.messages.push(byTeam(team, text)); }, clientName, isTeamOne(team) ? null : team);
 }
 
 // Leaving or hiding the page sends what is waiting, rather than losing it.

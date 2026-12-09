@@ -8,6 +8,8 @@ import type { UserRole } from './profiles';
 export interface PendingStaff {
   email: string;
   role: 'admin' | 'staff' | 'team_one';
+  /** A partner invite's team (database/partner_teams.sql); null for staff and admin. */
+  partner_team?: string | null;
   invited_by: string | null;
   invited_at: string;
 }
@@ -33,12 +35,17 @@ export async function invitePendingStaff(
   email: string,
   role: 'admin' | 'staff' | 'team_one',
   invitedBy: string | null,
+  /** A partner invite's team; the login joins it when they sign up. */
+  partnerTeam: string | null = null,
 ): Promise<PendingStaff | null> {
   const e = key(email);
   if (!e) return null;
   const { data, error } = await supabase
     .from('pending_staff')
-    .upsert({ email: e, role, invited_by: invitedBy }, { onConflict: 'email' })
+    .upsert(
+      { email: e, role, invited_by: invitedBy, ...(role === 'team_one' ? { partner_team: partnerTeam } : {}) },
+      { onConflict: 'email' },
+    )
     .select('*')
     .single();
   if (error) { console.error('invitePendingStaff:', error.message); return null; }

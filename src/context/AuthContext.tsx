@@ -21,6 +21,11 @@ export interface AuthUser {
   bankAccounts: BankAccount[];  // one required Bank Statements slot per account
   /** Off when switched off on the Staff page (or a client Paused or Closed). */
   isActive?: boolean;
+  /**
+   * A partner login's team (role team_one): 'team_one', 'lafrenz_nickle_cpa'…
+   * (database/partner_teams.sql). Undefined for everyone else.
+   */
+  partnerTeam?: string;
 }
 
 /** Why the last session ended — drives the notice shown on the signed-out screen. */
@@ -121,6 +126,9 @@ export function authUserFromRow(data: any, id: string, email: string): AuthUser 
     // Absent until database/profiles_bank_accounts.sql is run → no accounts.
     bankAccounts: normalizeBankAccounts(data.bank_accounts),
     isActive: data.is_active !== false,
+    // Absent until database/partner_teams.sql is run: then every partner
+    // login is Team One, as it was.
+    partnerTeam: data.role === 'team_one' ? (data.partner_team ?? 'team_one') : undefined,
   };
 }
 

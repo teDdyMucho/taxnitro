@@ -26,6 +26,8 @@ import {
 } from '../../db/profiles';
 import { supabase } from '../../lib/supabase';
 import { invitePendingStaff, listPendingStaff, cancelPendingStaff, PendingStaff } from '../../db/pendingStaff';
+import { TEAM_ONE, teamName } from '../../db/partners';
+import { usePartnerTeams } from '../../hooks/usePartnerTeams';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -52,13 +54,15 @@ const ROLE_CONFIG: Record<StaffRole, {
     pillText:   '#6B4A1A',
     label:      'Staff',
   },
-  // Camaree's "special user": sees only the clients staff assign to it.
+  // Camaree's "special user": sees only the clients staff assign to it. A
+  // login of an outside team — Team One, LaFrenz Nickle CPA… — whose team is
+  // on its profile (database/partner_teams.sql).
   team_one: {
     gradient:   ['#64748B', '#334155'] as [string, string],
     pillBg:     '#EEF2F7',
     pillBorder: '#64748B',
     pillText:   '#334155',
-    label:      'Team One',
+    label:      'Partner',
   },
 };
 
@@ -116,6 +120,9 @@ function AddStaffModal({
   const sheet = useSheetStyles('md');
   const [email, setEmail]           = useState('');
   const [role, setRole]             = useState<StaffRole>('staff');
+  // A partner login belongs to one team.
+  const teams = usePartnerTeams();
+  const [team, setTeam]             = useState<string>(TEAM_ONE);
   const [loading, setLoading]       = useState(false);
   // 'notfound' is not a dead end — it is the moment to offer an invite instead.
   const [result, setResult]         = useState<'success' | 'notfound' | 'invited' | null>(null);
@@ -124,7 +131,7 @@ function AddStaffModal({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const reset = () => {
-    setEmail(''); setRole('staff'); setResult(null);
+    setEmail(''); setRole('staff'); setTeam(TEAM_ONE); setResult(null);
     setAssignedEmail(''); setSuggestions([]); setShowSuggestions(false);
   };
 
@@ -158,7 +165,7 @@ function AddStaffModal({
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .update({ role })
+        .update({ role, ...(role === 'team_one' ? { partner_team: team } : {}) })
         .eq('email', email.trim())
         .select('id');
 
@@ -181,7 +188,7 @@ function AddStaffModal({
   const handleInvite = async () => {
     if (!email.trim()) return;
     setLoading(true);
-    const row = await invitePendingStaff(email, role, currentUserEmail ?? null);
+    const row = await invitePendingStaff(email, role, currentUserEmail ?? null, role === 'team_one' ? team : null);
     setLoading(false);
     if (!row) return;                       // the db module already logged why
     setAssignedEmail(email.trim());
@@ -356,6 +363,30 @@ function AddStaffModal({
                   </View>
                 </View>
 
+                {/* A partner login joins one team. */}
+                {role === 'team_one' && (
+                  <View style={im.fieldGroup}>
+                    <Text style={im.fieldLabel}>TEAM</Text>
+                    <View style={im.teamRow}>
+                      {teams.map(t => {
+                        const on = team === t.key;
+                        return (
+                          <TouchableOpacity
+                            key={t.key}
+                            style={[im.teamChip, on && im.teamChipOn]}
+                            onPress={() => setTeam(t.key)}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={15} color={on ? '#334155' : '#A8998A'} />
+                            <Text style={[im.teamChipText, on && im.teamChipTextOn]} numberOfLines={1}>{t.name}</Text>
+                            <Text style={im.teamChipSvcs}>{t.services.join(', ')}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
                 {/* Action buttons */}
                 <View style={im.actionRow}>
                   <TouchableOpacity style={im.cancelBtn} onPress={handleClose} activeOpacity={0.75}>
@@ -474,6 +505,16 @@ const im = StyleSheet.create({
 
   /* Role cards */
   roleRow: { flexDirection: 'row', gap: 10 },
+  // A partner login's team, under the role.
+  teamRow: { gap: 8 },
+  teamChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 11, paddingHorizontal: 12,
+    borderRadius: 12, borderWidth: 1, borderColor: '#E8E0D0', backgroundColor: '#FAFAF8',
+  },
+  teamChipOn: { borderColor: '#64748B', backgroundColor: '#EEF2F7' },
+  teamChipText: { flex: 1, color: '#6B5E52', fontSize: 14, fontWeight: '600' },
+  teamChipTextOn: { color: '#334155', fontWeight: '800' },
+  teamChipSvcs: { color: '#A8998A', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
   roleCard: {
     flex: 1, borderRadius: 16, borderWidth: 1.5, borderColor: '#E8E0D0',
     backgroundColor: '#FAFAF8', overflow: 'hidden',
@@ -540,6 +581,8 @@ export function StaffManagementScreen() {
   const insets = useSafeAreaInsets();
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
+  // The teams the partner logins belong to, by name.
+  const teams = usePartnerTeams();
 
   const [staff, setStaff]           = useState<Profile[]>([]);
   const [loading, setLoading]       = useState(false);
@@ -737,7 +780,8 @@ export function StaffManagementScreen() {
           ) : safeRole === 'team_one' ? (
             <View style={[s.rolePill, { backgroundColor: rc.pillBg, borderColor: rc.pillBorder }]}>
               <Ionicons name="briefcase" size={11} color={rc.pillText} />
-              <Text style={[s.rolePillText, { color: rc.pillText }]}>{rc.label}</Text>
+              {/* Which team: Team One, LaFrenz Nickle CPA… */}
+              <Text style={[s.rolePillText, { color: rc.pillText }]}>{teamName(teams, item.partner_team)}</Text>
             </View>
           ) : (
             <TouchableOpacity
@@ -870,7 +914,7 @@ export function StaffManagementScreen() {
                     color={on ? '#B5905B' : '#A8998A'}
                   />
                   <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>
-                    {t === 'admin' ? 'Admins' : t === 'team_one' ? 'Team One' : 'Staff'}
+                    {t === 'admin' ? 'Admins' : t === 'team_one' ? 'Partners' : 'Staff'}
                   </Text>
                   <View style={[s.tabCount, on && s.tabCountOn]}>
                     <Text style={[s.tabCountText, on && s.tabCountTextOn]}>
@@ -911,8 +955,12 @@ export function StaffManagementScreen() {
                   <View key={inv.email} style={s.inviteRow}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.inviteEmail} numberOfLines={1}>{inv.email}</Text>
-                      {inv.invited_by ? (
-                        <Text style={s.inviteBy} numberOfLines={1}>Invited by {inv.invited_by}</Text>
+                      {inv.invited_by || inv.role === 'team_one' ? (
+                        <Text style={s.inviteBy} numberOfLines={1}>
+                          {inv.role === 'team_one' ? `${teamName(teams, inv.partner_team)}` : ''}
+                          {inv.role === 'team_one' && inv.invited_by ? ' · ' : ''}
+                          {inv.invited_by ? `Invited by ${inv.invited_by}` : ''}
+                        </Text>
                       ) : null}
                     </View>
                     <TouchableOpacity
@@ -949,13 +997,13 @@ export function StaffManagementScreen() {
               {/* The empty text follows the tab — "no staff members" on the
                   Admins page would read as though the whole team were missing. */}
               <Text style={s.emptyTitle}>
-                {tab === 'admin' ? 'No admins yet' : tab === 'team_one' ? 'No Team One logins yet' : 'No staff members yet'}
+                {tab === 'admin' ? 'No admins yet' : tab === 'team_one' ? 'No partner logins yet' : 'No staff members yet'}
               </Text>
               <Text style={s.emptySub}>
                 {tab === 'admin'
                   ? 'Promote a team member from the Staff tab to give them admin access.'
                   : tab === 'team_one'
-                    ? 'Invite Team One with the button above. They see only the clients you assign them.'
+                    ? 'Invite a partner team’s logins with the button above, and pick their team. They see only the clients you assign them.'
                     : 'Assign staff roles to existing users using the button above.'}
               </Text>
               <TouchableOpacity

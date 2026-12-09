@@ -43,7 +43,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { getTeamOneServices } from '../../db/teamOne';
 import { TeamOneUpdateModal } from '../../components/TeamOneUpdateModal';
 import { ClientDetailsPanel } from '../../components/ClientDetailsPanel';
-import { TeamOneChatPanel } from '../../components/TeamOneChatPanel';
+import { TeamOneChatPanel, PartnerChatPanels } from '../../components/TeamOneChatPanel';
 import { AdminUploadModal } from '../../components/AdminUploadModal';
 import { inviteClient } from '../../lib/adminUsers';
 import { ClientQuestionnairePanel } from '../../components/ClientQuestionnairePanel';
@@ -594,9 +594,10 @@ export function ClientDocumentsScreen({
   useEffect(() => {
     if (!isTeamOne) return;
     let live = true;
-    getTeamOneServices(client.email).then(list => { if (live) setTeamOneSvcs(list); });
+    // Its own team's assignment: another team may have this client too.
+    getTeamOneServices(client.email, user?.partnerTeam).then(list => { if (live) setTeamOneSvcs(list); });
     return () => { live = false; };
-  }, [isTeamOne, client.email]);
+  }, [isTeamOne, client.email, user?.partnerTeam]);
   // Team One's report on this client: dates, and for BK and CFO the query sheet,
   // P&L and balance sheet, all waiting for staff to review.
   const [updateOpen, setUpdateOpen] = useState(false);
@@ -1390,7 +1391,7 @@ export function ClientDocumentsScreen({
             <ClientDetailsPanel clientEmail={client.email} clientName={client.full_name} />
             {/* What FTG tells the client — it shows on their dashboard. */}
             <ClientDetailsPanel shared clientEmail={client.email} clientName={client.full_name} />
-            <TeamOneChatPanel clientEmail={client.email} clientName={client.full_name} />
+            <PartnerChatPanels clientEmail={client.email} clientName={client.full_name} />
             <ClientQuestionnairePanel
               clientEmail={client.email}
               accounts={normalizeBankAccounts(client.bank_accounts)}
@@ -1449,8 +1450,8 @@ export function ClientDocumentsScreen({
                     <ClientDetailsPanel clientEmail={client.email} clientName={client.full_name} />
                     {/* What FTG tells the client — it shows on their dashboard. */}
                     <ClientDetailsPanel shared clientEmail={client.email} clientName={client.full_name} />
-                    {/* Team One and FTG talking about this client — never the client. */}
-                    <TeamOneChatPanel clientEmail={client.email} clientName={client.full_name} />
+                    {/* Each partner team and FTG talking about this client — never the client. */}
+                    <PartnerChatPanels clientEmail={client.email} clientName={client.full_name} />
                     <ClientQuestionnairePanel
                       clientEmail={client.email}
                       accounts={normalizeBankAccounts(client.bank_accounts)}

@@ -65,6 +65,8 @@ export interface Profile {
    * to Not Started when the month it was set in ends.
    */
   service_progress: ServiceProgress;
+  /** A partner login's team (role team_one); see database/partner_teams.sql. */
+  partner_team?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -4,7 +4,14 @@ import type { Profile } from './profiles';
 import { uploadDocumentToStorage, createDocumentRecord } from './documents';
 import { emailAboutUploads } from '../lib/uploadEmail';
 import { emailClientAbout, emailFtgTeamOneUpdate, emailTeamOneAbout, type TeamOneNews } from '../lib/activityEmail';
+import { TEAM_ONE } from './partners';
 
+// Partner teams: Team One, and since Dec 2026 any other outside team
+// (db/partners.ts, database/partner_teams.sql). Everything below is per team:
+// a client is assigned to a team, a team's updates and items are its own, and
+// staff review them a team at a time. Where no team is given it is Team One,
+// as before teams.
+//
 // Team One — Camaree's "special user" on the staff side.
 //
 // Access (database/team_one_access.sql): staff "select and deselect Team One
@@ -28,17 +35,21 @@ export type UpdateService = 'TAX' | 'BK' | 'CFO';
 export const UPDATE_SERVICES: UpdateService[] = ['TAX', 'BK', 'CFO'];
 /** Those that come with a query sheet, a P&L and a balance sheet. */
 export const hasStatements = (svc: UpdateService): svc is 'BK' | 'CFO' => svc === 'BK' || svc === 'CFO';
+/** TAX comes with the tax returns and any other tax documents, each optional. */
+export const hasTaxFiles = (svc: UpdateService) => svc === 'TAX';
 
 /** Daja, who escalations go to. */
 export const ESCALATION_EMAIL = 'info@financetherapygroup.com';
 
-export type TeamOneKind = 'query_sheet' | 'pnl' | 'balance';
+export type TeamOneKind = 'query_sheet' | 'pnl' | 'balance' | 'tax_return' | 'other_tax_doc';
 export type TeamOneStatus = 'pending' | 'approved' | 'denied' | 'escalated' | 'revise' | 'noted';
 
 export const KIND_LABEL: Record<TeamOneKind, string> = {
-  query_sheet: 'Query Sheet',
-  pnl:         'P&L',
-  balance:     'Balance Sheet',
+  query_sheet:   'Query Sheet',
+  pnl:           'P&L',
+  balance:       'Balance Sheet',
+  tax_return:    'Tax Return',
+  other_tax_doc: 'Other Tax Document',
 };
 
 export const STATUS_LABEL: Record<TeamOneStatus, string> = {
@@ -58,13 +69,15 @@ export interface TeamOneUpdate {
   est_completion: string;
   submitted_by: string | null;
   created_at: string;
+  /** The partner team that sent it. Absent before partner_teams.sql: Team One. */
+  team?: string;
 }
 
 export interface TeamOneItem {
   id: string;
   update_id: string;
   client_email: string;
-  service: 'BK' | 'CFO';
+  service: UpdateService;
   kind: TeamOneKind;
   url: string;
   file_name: string | null;
@@ -75,6 +88,11 @@ export interface TeamOneItem {
   filed_table: string | null;
   filed_document_id: string | null;
   created_at: string;
+  /** The partner team that sent it. Absent before partner_teams.sql: Team One. */
+  team?: string;
+  /** What the team said when it sent the item back for review after it was turned down. */
+  partner_note?: string | null;
+  resubmitted_at?: string | null;
   /** The update it came in with, for its estimated completion date. */
   team_one_updates?: Pick<TeamOneUpdate, 'est_completion' | 'submitted_by' | 'created_at'> | null;
 }
@@ -85,32 +103,56 @@ const key = (email: string) => email.trim().toLowerCase();
 // ── Access ───────────────────────────────────────────────────────────────────
 
 /**
- * The services this client is assigned to Team One for. Empty when they are
- * not assigned — and when the table is not there yet, so a database that has
- * not run the migration reads as "nobody assigned" rather than an error.
+ * The services this client is assigned to a team for (Team One unless named).
+ * Empty when they are not assigned — and when the table is not there yet, so a
+ * database that has not run the migration reads as "nobody assigned" rather
+ * than an error. A partner login reads its own team's row only.
  */
-export async function getTeamOneServices(clientEmail: string | null | undefined): Promise<ClientService[]> {
+export async function getTeamOneServices(
+  clientEmail: string | null | undefined,
+  team: string = TEAM_ONE,
+): Promise<ClientService[]> {
   if (!clientEmail) return [];
   const { data, error } = await supabase
     .from('team_one_assignments')
     .select('services')
     .eq('client_email', key(clientEmail))
+    .eq('team', team)
     .maybeSingle();
   if (error) { console.warn('getTeamOneServices:', error.message); return []; }
   return ((data?.services ?? []) as ClientService[]).filter(s => TEAM_ONE_SERVICES.includes(s));
 }
 
-/** Set them. An empty list takes Team One off this client. */
+/** Every team this client is assigned to, and for what: { team_one: ['BK'], … }. */
+export async function getPartnerAssignments(
+  clientEmail: string | null | undefined,
+): Promise<Record<string, ClientService[]>> {
+  if (!clientEmail) return {};
+  const { data, error } = await supabase
+    .from('team_one_assignments')
+    .select('team, services')
+    .eq('client_email', key(clientEmail));
+  if (error) { console.warn('getPartnerAssignments:', error.message); return {}; }
+  const out: Record<string, ClientService[]> = {};
+  for (const row of data ?? []) {
+    const services = ((row.services ?? []) as ClientService[]).filter(s => TEAM_ONE_SERVICES.includes(s));
+    if (services.length) out[(row.team as string) || TEAM_ONE] = services;
+  }
+  return out;
+}
+
+/** Set them for one team. An empty list takes the team off this client. */
 export async function setTeamOneServices(
   clientEmail: string,
   services: ClientService[],
   assignedBy: string | null,
+  team: string = TEAM_ONE,
 ): Promise<boolean> {
   const { error } = await supabase
     .from('team_one_assignments')
     .upsert(
-      { client_email: key(clientEmail), services: TEAM_ONE_SERVICES.filter(s => services.includes(s)), assigned_by: assignedBy },
-      { onConflict: 'client_email' },
+      { team, client_email: key(clientEmail), services: TEAM_ONE_SERVICES.filter(s => services.includes(s)), assigned_by: assignedBy },
+      { onConflict: 'team,client_email' },
     );
   if (error) { console.error('setTeamOneServices:', error.message); return false; }
   return true;
@@ -127,6 +169,9 @@ export interface UpdateEntry {
   querySheetUrl?: string;
   pnl?: PickedDoc | null;
   balance?: PickedDoc | null;
+  /** TAX: the returns, and any other tax documents. */
+  taxReturns?: PickedDoc[];
+  otherTaxDocs?: PickedDoc[];
 }
 
 /** How a service reads in FTG's email about an update. */
@@ -140,16 +185,17 @@ const shortDate = (ymd: string) => {
 const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 /**
- * Send Team One's update for one client: an update per service, and an item
- * per link or file. Files go to documents/team_one/<client email>/, the one
- * place in storage Team One may write. Returns what could not be sent, and
- * emails FTG what was.
+ * Send a partner team's update for one client: an update per service, and an
+ * item per link or file. Files go to documents/team_one/<client email>/, the
+ * one place in storage a partner may write. Returns what could not be sent,
+ * and emails FTG what was.
  */
 export async function submitTeamOneUpdate(
   clientEmail: string,
   entries: UpdateEntry[],
   submittedBy: string | null,
   clientName?: string | null,
+  team: { key: string; name: string | null } = { key: TEAM_ONE, name: 'Team One' },
 ): Promise<{ ok: boolean; failed: string[] }> {
   const email = key(clientEmail);
   const failed: string[] = [];
@@ -159,7 +205,7 @@ export async function submitTeamOneUpdate(
   for (const e of entries) {
     const { data: up, error } = await supabase
       .from('team_one_updates')
-      .insert({ client_email: email, service: e.service, est_completion: e.estCompletion, submitted_by: submittedBy })
+      .insert({ client_email: email, service: e.service, est_completion: e.estCompletion, submitted_by: submittedBy, team: team.key })
       .select('id')
       .single();
     if (error || !up) {
@@ -168,18 +214,23 @@ export async function submitTeamOneUpdate(
       continue;
     }
     const line = `${SERVICE_NAME[e.service]}: estimated completion ${shortDate(e.estCompletion)}`;
-    if (!hasStatements(e.service)) { lines.push(line); continue; }
+    if (!hasStatements(e.service) && !hasTaxFiles(e.service)) { lines.push(line); continue; }
 
-    const items: Omit<TeamOneItem, 'id' | 'status' | 'review_note' | 'reviewed_by' | 'reviewed_at' | 'filed_table' | 'filed_document_id' | 'created_at'>[] = [];
-    const base = { update_id: up.id as string, client_email: email, service: e.service };
+    const items: Pick<TeamOneItem, 'update_id' | 'client_email' | 'service' | 'kind' | 'url' | 'file_name' | 'team'>[] = [];
+    const base = { update_id: up.id as string, client_email: email, service: e.service, team: team.key };
     if (e.querySheetUrl?.trim()) {
       items.push({ ...base, kind: 'query_sheet', url: e.querySheetUrl.trim(), file_name: null });
     }
-    for (const [kind, doc] of [['pnl', e.pnl], ['balance', e.balance]] as const) {
-      if (!doc) continue;
+    const files: [TeamOneKind, PickedDoc][] = [
+      ...(e.pnl ? [['pnl', e.pnl] as [TeamOneKind, PickedDoc]] : []),
+      ...(e.balance ? [['balance', e.balance] as [TeamOneKind, PickedDoc]] : []),
+      ...(e.taxReturns ?? []).map(d => ['tax_return', d] as [TeamOneKind, PickedDoc]),
+      ...(e.otherTaxDocs ?? []).map(d => ['other_tax_doc', d] as [TeamOneKind, PickedDoc]),
+    ];
+    for (const [kind, doc] of files) {
       // documents/team_one/<client email>/<time>_<name> — see the storage policy.
       const url = await uploadDocumentToStorage('team_one', email, doc.uri, doc.name, doc.mimeType);
-      if (!url) { failed.push(`${e.service} ${KIND_LABEL[kind]}`); continue; }
+      if (!url) { failed.push(`${e.service} ${KIND_LABEL[kind]} (${doc.name})`); continue; }
       items.push({ ...base, kind, url, file_name: doc.name });
     }
     let sent = items;
@@ -194,42 +245,69 @@ export async function submitTeamOneUpdate(
     const what = sent.map(i => i.kind === 'query_sheet' ? 'the query sheet link' : `the ${KIND_LABEL[i.kind]} (${i.file_name})`);
     lines.push(what.length ? `${line}, with ${andList(what)}` : line);
   }
-  emailFtgTeamOneUpdate(email, clientName, lines);
+  emailFtgTeamOneUpdate(email, clientName, lines, team);
   return { ok: failed.length === 0, failed };
+}
+
+/**
+ * A turned-down item (denied, or sent back to revise) goes back to FTG for
+ * review with the team's note on what changed. FTG hears by email.
+ */
+export async function resubmitItem(
+  item: TeamOneItem,
+  note: string,
+  clientName: string | null | undefined,
+  team: { key: string; name: string | null },
+): Promise<boolean> {
+  const text = note.trim();
+  if (!text) return false;
+  const { data, error } = await supabase.rpc('resubmit_team_one_item', { p_id: item.id, p_note: text });
+  if (error || data !== true) { console.error('resubmitItem:', error?.message ?? 'not resubmitted'); return false; }
+  const what = item.kind === 'query_sheet' ? 'the query sheet link' : `the ${KIND_LABEL[item.kind]} (${item.file_name ?? 'file'})`;
+  emailFtgTeamOneUpdate(item.client_email, clientName, [`Sent ${what} back for review: "${text}"`], team);
+  return true;
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-/** Items, newest first — all of them for staff, Team One's own for Team One. */
-export async function listTeamOneItems(statuses?: TeamOneStatus[]): Promise<TeamOneItem[]> {
+/**
+ * Items, newest first: for staff every team's, or one team's when named; a
+ * partner login's own team's, whatever is asked.
+ */
+export async function listTeamOneItems(statuses?: TeamOneStatus[], team?: string): Promise<TeamOneItem[]> {
   let q = supabase
     .from('team_one_items')
     .select('*, team_one_updates(est_completion, submitted_by, created_at)')
     .order('created_at', { ascending: false })
     .limit(500);
   if (statuses?.length) q = q.in('status', statuses);
+  if (team) q = q.eq('team', team);
   const { data, error } = await q;
   if (error) { console.warn('listTeamOneItems:', error.message); return []; }
   return (data ?? []) as TeamOneItem[];
 }
 
-/** Every update, newest first, for the completion dates — TAX has nothing else. */
-export async function listTeamOneUpdates(): Promise<TeamOneUpdate[]> {
-  const { data, error } = await supabase
+/** Every update, newest first, for the completion dates; one team's when named. */
+export async function listTeamOneUpdates(team?: string): Promise<TeamOneUpdate[]> {
+  let q = supabase
     .from('team_one_updates')
     .select('*')
     .order('created_at', { ascending: false })
     .limit(500);
+  if (team) q = q.eq('team', team);
+  const { data, error } = await q;
   if (error) { console.warn('listTeamOneUpdates:', error.message); return []; }
   return (data ?? []) as TeamOneUpdate[];
 }
 
-/** How many items wait on these statuses — the badge on the menu. */
-export async function countTeamOneItems(statuses: TeamOneStatus[]): Promise<number> {
-  const { count, error } = await supabase
+/** How many items wait on these statuses — the badge on the menu; one team's when named. */
+export async function countTeamOneItems(statuses: TeamOneStatus[], team?: string): Promise<number> {
+  let q = supabase
     .from('team_one_items')
     .select('id', { count: 'exact', head: true })
     .in('status', statuses);
+  if (team) q = q.eq('team', team);
+  const { count, error } = await q;
   if (error) return 0;
   return count ?? 0;
 }
@@ -238,19 +316,21 @@ export async function countTeamOneItems(statuses: TeamOneStatus[]): Promise<numb
 
 interface Reviewer { email: string | null; name?: string | null; role?: string | null }
 
-/** Set the item's status, and tell Team One by email what became of it. */
+/** Set the item's status, and tell the team that sent it, by email, what became of it. */
 async function setStatus(id: string, status: TeamOneStatus, note: string | null, me: Reviewer, tell: TeamOneNews, extra: Record<string, unknown> = {}) {
   const { data, error } = await supabase
     .from('team_one_items')
     .update({ status, review_note: note, reviewed_by: me.email, reviewed_at: new Date().toISOString(), ...extra })
     .eq('id', id)
-    .select('id, client_email');
+    .select('id, client_email, team');
   if (error) { console.error('team one review:', error.message); return false; }
-  if (data?.length) emailTeamOneAbout(data[0].client_email as string, tell);
+  if (data?.length) {
+    emailTeamOneAbout(data[0].client_email as string, tell, { key: (data[0].team as string) || TEAM_ONE, name: null });
+  }
   return !!data?.length;
 }
 
-/** Back to Team One, with what to fix. */
+/** Back to the team, with what to fix. */
 export const denyItem = (id: string, note: string, me: Reviewer) => setStatus(id, 'denied', note.trim() || null, me, 'sent_back');
 /** To Daja. */
 export const escalateItem = (id: string, note: string, me: Reviewer) => setStatus(id, 'escalated', note.trim() || null, me, 'escalated');
@@ -263,7 +343,7 @@ export function filedName(item: TeamOneItem): string {
     const when = item.team_one_updates?.est_completion ?? item.created_at.slice(0, 10);
     return `${item.service} Query Sheet — ${when}`;
   }
-  return item.file_name || `${item.service} ${KIND_LABEL[item.kind]}`;
+  return item.file_name || `${item.service === 'TAX' ? '' : `${item.service} `}${KIND_LABEL[item.kind]}`;
 }
 
 /**

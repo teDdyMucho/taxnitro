@@ -20,7 +20,8 @@ import { listHowTos, type HowTo, type HowToAudience } from '../../db/sops';
 const AUDIENCES: { key: HowToAudience; label: string }[] = [
   { key: 'internal', label: 'For staff' },
   { key: 'client',   label: 'For clients' },
-  { key: 'team_one', label: 'For Team One' },
+  // Every partner team's logins read these: Team One, LaFrenz Nickle CPA…
+  { key: 'team_one', label: 'For partners' },
 ];
 
 // The order topics are listed in, and what each is called.

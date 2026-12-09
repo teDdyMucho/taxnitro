@@ -8,26 +8,52 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { getTeamOneServices } from '../db/teamOne';
 import { listChat, sendChat, markChatRead, otherSide, type ChatMessage } from '../db/teamOneChat';
+import { TEAM_ONE, teamName } from '../db/partners';
+import { usePartnerTeams } from '../hooks/usePartnerTeams';
 
-// The chat between Team One and FTG, on a client's profile. Daja: "a chat
-// inside of each client profile that will allow them to communicate with FTG.
-// This chat will only be visible to Team 1 and FTG." The client's own app never
-// shows it, and the database would not give it to them if it did.
+// The chat between a partner team and FTG, on a client's profile. Daja: "a
+// chat inside of each client profile that will allow them to communicate with
+// FTG. This chat will only be visible to Team 1 and FTG." The client's own app
+// never shows it, and the database would not give it to them if it did.
 //
-// For staff it is there on the clients Team One has, or once a thread exists.
-// It opens by itself when the other side has written something unread, and
-// reading it marks that read.
+// One thread per team (database/partner_teams.sql). A partner login sees its
+// own team's; staff get a panel per team, there on the clients that team has,
+// or once a thread exists. It opens by itself when the other side has written
+// something unread, and reading it marks that read.
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: string; clientName?: string | null }) {
+/**
+ * Staff on a client's profile: a chat per partner team, each showing only
+ * where that team has the client or has already talked about them.
+ */
+export function PartnerChatPanels({ clientEmail, clientName }: { clientEmail: string; clientName?: string | null }) {
+  const teams = usePartnerTeams();
+  return (
+    <>
+      {teams.map(t => (
+        <TeamOneChatPanel key={t.key} clientEmail={clientEmail} clientName={clientName} team={t.key} />
+      ))}
+    </>
+  );
+}
+
+export function TeamOneChatPanel({ clientEmail, clientName, team }: {
+  clientEmail: string;
+  clientName?: string | null;
+  /** Staff: whose thread. A partner login always gets its own team's. */
+  team?: string;
+}) {
   const { user } = useAuth();
   const isTeamOne = user?.role === 'team_one';
   const email = clientEmail.trim().toLowerCase();
+  const teams = usePartnerTeams();
+  const teamKey = isTeamOne ? (user?.partnerTeam ?? TEAM_ONE) : (team ?? TEAM_ONE);
+  const tName = teamName(teams, teamKey);
 
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
-  // Team One only ever opens the clients it has; for staff, look it up.
+  // A team only ever opens the clients it has; for staff, look it up.
   const [assigned, setAssigned] = useState<boolean | null>(isTeamOne ? true : null);
   const [open, setOpen] = useState(isTeamOne);
   const [draft, setDraft] = useState('');
@@ -37,20 +63,22 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
   useEffect(() => {
     let live = true;
     setMessages(null);
-    listChat(email).then(m => { if (live) setMessages(m); });
-    if (!isTeamOne) getTeamOneServices(email).then(s => { if (live) setAssigned(s.length > 0); });
-    // New messages arrive as they are sent.
+    listChat(email, teamKey).then(m => { if (live) setMessages(m); });
+    if (!isTeamOne) getTeamOneServices(email, teamKey).then(s => { if (live) setAssigned(s.length > 0); });
+    // New messages arrive as they are sent. The feed can filter on one column
+    // only, so another team's messages about the same client are left out here.
     const ch = supabase
-      .channel(`team-one-chat:${email}`)
+      .channel(`team-one-chat:${teamKey}:${email}`)
       .on('postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'team_one_chat', filter: `client_email=eq.${email}` },
         p => {
           const row = p.new as ChatMessage;
+          if ((row.team || TEAM_ONE) !== teamKey) return;
           setMessages(prev => (prev ?? []).some(x => x.id === row.id) ? prev : [...(prev ?? []), row]);
         })
       .subscribe();
     return () => { live = false; supabase.removeChannel(ch); };
-  }, [email, isTeamOne]);
+  }, [email, isTeamOne, teamKey]);
 
   const theirs = otherSide(user?.role);
   const unread = (messages ?? []).filter(m => !m.is_read && theirs.includes(m.sender_role)).length;
@@ -61,23 +89,24 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
   // Open with unread messages showing: they have been read.
   useEffect(() => {
     if (!open || unread === 0) return;
-    markChatRead(email).then(() =>
+    markChatRead(email, teamKey).then(() =>
       setMessages(prev => prev?.map(m => (theirs.includes(m.sender_role) ? { ...m, is_read: true } : m)) ?? prev));
-  }, [open, unread, email]);
+  }, [open, unread, email, teamKey]);
 
   // Keep the newest message in view.
   useEffect(() => {
     if (open) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 0);
   }, [open, messages?.length]);
 
-  // Staff: not for a client Team One does not have, unless they already talked.
+  // Staff: not for a client this team does not have, unless they already talked.
   if (!isTeamOne && (assigned === null || (assigned === false && (messages?.length ?? 0) === 0))) return null;
 
   const send = async () => {
     const text = draft.trim();
     if (!text || sending || !user) return;
     setSending(true);
-    const row = await sendChat(email, text, { id: user.id, name: user.name, role: user.role }, clientName);
+    const row = await sendChat(email, text, { id: user.id, name: user.name, role: user.role }, clientName,
+      { key: teamKey, name: tName });
     setSending(false);
     if (!row) { Alert.alert('Could not send', 'Please try again.'); return; }
     setDraft('');
@@ -85,9 +114,9 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
   };
 
   const label = (m: ChatMessage) => {
-    const who = m.sender_name || (m.sender_role === 'team_one' ? 'Team One' : 'FTG');
+    const who = m.sender_name || (m.sender_role === 'team_one' ? tName : 'FTG');
     if (m.sender_id === user?.id) return 'You';
-    return m.sender_role === 'team_one' ? `Team One · ${who}` : `FTG · ${who}`;
+    return m.sender_role === 'team_one' ? `${tName} · ${who}` : `FTG · ${who}`;
   };
 
   return (
@@ -97,9 +126,9 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
           <Ionicons name="chatbubbles-outline" size={16} color={Colors.primaryDark} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.headTitle}>{isTeamOne ? 'Chat with FTG' : 'Team One chat'}</Text>
+          <Text style={s.headTitle}>{isTeamOne ? 'Chat with FTG' : `${tName} chat`}</Text>
           <Text style={s.headSub} numberOfLines={1}>
-            Only FTG and Team One see this
+            Only FTG and {tName} see this
             {messages && messages.length ? ` · ${messages.length} message${messages.length === 1 ? '' : 's'}` : ''}
           </Text>
         </View>
@@ -117,7 +146,7 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
             <Text style={s.empty}>
               {isTeamOne
                 ? 'Nothing yet. Questions about this client go here, and FTG answers here.'
-                : 'Nothing yet. Team One asks about this client here.'}
+                : `Nothing yet. ${tName} asks about this client here.`}
             </Text>
           ) : (
             <ScrollView ref={scrollRef} style={s.list} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
@@ -138,7 +167,7 @@ export function TeamOneChatPanel({ clientEmail, clientName }: { clientEmail: str
               style={[s.input, { outlineWidth: 0 } as any]}
               value={draft}
               onChangeText={setDraft}
-              placeholder={isTeamOne ? 'Message FTG…' : 'Message Team One…'}
+              placeholder={isTeamOne ? 'Message FTG…' : `Message ${tName}…`}
               placeholderTextColor={Colors.textMuted}
               multiline
               maxLength={4000}

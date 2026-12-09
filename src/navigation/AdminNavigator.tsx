@@ -57,7 +57,9 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'Documents', label: 'Documents', active: 'documents',     inactive: 'documents-outline' },
   { name: 'Clients',   label: 'Clients',   active: 'people',        inactive: 'people-outline' },
   // What Team One has sent, waiting on staff. Team One itself sees it as My Updates.
-  { name: 'TeamOne',   label: 'Team One',  active: 'briefcase',     inactive: 'briefcase-outline' },
+  // Every outside team's updates, one team at a time (Team One, LaFrenz Nickle
+  // CPA…). A partner login sees its own as My Updates.
+  { name: 'TeamOne',   label: 'Partner Access', active: 'briefcase', inactive: 'briefcase-outline' },
   { name: 'Staff',     label: 'Staff',     active: 'shield',        inactive: 'shield-outline', adminOnly: true },
   // Workflow is archived — Camaree, 15 Oct: "not needed in the menu navigation. The
   // admin team will not use it, but since it's built already, let's keep it
