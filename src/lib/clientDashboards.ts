@@ -494,7 +494,9 @@ const ENTRIES: Entry[] = [
   {
     // Paul, 23 Sep: "Strong Little Hands = armstrong.jen27@gmail.com". Same
     // again — no account under it yet.
-    emails: ['armstrong.jen27@gmail.com'],
+    // Dec 2026: the account moved to the daycare's own address. The old one
+    // stays only until that move is done, so the dashboard never drops out.
+    emails: ['slh@stronglittlehandsdc.com', 'armstrong.jen27@gmail.com'],
     dashboard: {
       key: 'strong-little-hands-daycare',
       label: 'Financial Dashboard',
