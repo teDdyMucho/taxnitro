@@ -57,6 +57,7 @@ import {
   formatMonthLabel,
   serviceLabel,
 } from '../../db/requirements';
+import { TAX_SEASON } from '../../lib/taxOnboarding';
 import { useWheelScroll } from '../../hooks/useWheelScroll';
 import { emailClientAbout } from '../../lib/activityEmail';
 
@@ -214,7 +215,7 @@ function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
     setTagDocId(null);
     if (visible && doc) {
       setLoadingTag(true);
-      getRequirementForDocument(doc.id)
+      getRequirementForDocument(doc.id, doc.name)
         .then(item => { if (!cancelled) { setClientTag(item); setTagDocId(doc.id); } })
         .finally(() => { if (!cancelled) setLoadingTag(false); });
       // The manual picker offers one row per bank account this client was set up
@@ -290,7 +291,10 @@ function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
             <>
               <Text style={at.prompt}>
                 The client uploaded this for{' '}
-                <Text style={{ fontWeight: '800' }}>{formatMonthLabel(monthOf())}</Text>:
+                <Text style={{ fontWeight: '800' }}>
+                  {/* A tax document is for the season, not a month. */}
+                  {clientTag.service === 'TAX' ? `the ${TAX_SEASON} tax season` : formatMonthLabel(monthOf())}
+                </Text>:
               </Text>
               <View style={at.tagCard}>
                 <Ionicons name="checkmark-circle" size={20} color="#059669" />
@@ -698,7 +702,8 @@ export function AdminDocumentsScreen() {
           // The month the document covers. monthOf() — today — meant approving
           // an August P&L in September satisfied September's slot with it, and
           // took the place of whatever September was actually waiting for.
-          month:          periodOf(doc),
+          // A tax document's slot is for the season, as its upload opened it.
+          month:          requirement.service === 'TAX' ? TAX_SEASON : periodOf(doc),
           taggedBy:       approver,
         });
       }

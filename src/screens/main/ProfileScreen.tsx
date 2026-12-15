@@ -383,9 +383,11 @@ interface Props {
   onOpenDashboard?: () => void;
   /** Opens the How-to page: the way in on a phone, where the menu has no room for it. */
   onOpenHowTo?: () => void;
+  /** Opens Tax Docs Received, for staff: on a phone the menu has no room for it either. */
+  onOpenTaxDocs?: () => void;
 }
 
-export function ProfileScreen({ onLogout, onOpenDashboard, onOpenHowTo }: Props) {
+export function ProfileScreen({ onLogout, onOpenDashboard, onOpenHowTo, onOpenTaxDocs }: Props) {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   // A dashboard is built per client, so most accounts have none and the row
@@ -745,6 +747,22 @@ export function ProfileScreen({ onLogout, onOpenDashboard, onOpenHowTo }: Props)
               </>
             )}
           </View>
+
+          {/* ── Tax season ────────────────────────────────────────────────── */}
+          {onOpenTaxDocs && (
+            <>
+              <SectionLabel label="TAX SEASON" />
+              <View style={styles.card}>
+                <SettingRow
+                  icon="file-tray-full-outline"
+                  label="Tax Docs Received"
+                  onPress={onOpenTaxDocs}
+                  color={Colors.accentGold}
+                  last
+                />
+              </View>
+            </>
+          )}
 
           {/* ── Help ──────────────────────────────────────────────────────── */}
           {onOpenHowTo && (

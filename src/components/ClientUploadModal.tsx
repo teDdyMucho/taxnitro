@@ -20,6 +20,8 @@ import {
 import { supabase } from '../lib/supabase';
 import { emailAboutUploads } from '../lib/uploadEmail';
 import { folderLabel } from '../lib/folderCatalog';
+import { TAX_UPLOAD_GROUPS } from '../lib/taxDocKinds';
+import { TAX_SEASON } from '../lib/taxOnboarding';
 
 // ── What a client may upload ─────────────────────────────────────────────────
 //
@@ -29,7 +31,10 @@ import { folderLabel } from '../lib/folderCatalog';
 //              Picking one files the upload into that service's Required Info
 //              collector AND opens its requirement slot, so the dashboard radio
 //              turns yellow straight away.
-//   TAX      → the flat TAX folders (the TAX suite has no required-item list).
+//   TAX      → the kinds on FTG's tax documents checklist (lib/taxDocKinds.ts),
+//              proof of income as one of W-2, 1099, 1098 or other income. Each
+//              is filed to its folder, named for its kind, and opens its slot
+//              for the season, so the Tax Docs Received page can total them.
 //
 // Only the groups the client actually has are shown.
 
@@ -79,25 +84,26 @@ const EXTRA_FOLDER: Record<'BK' | 'CFO', { key: string; label: string }[]> = {
   ],
 };
 
-// The client-profile spec's upload choices, exactly: "During Upload, clients
-// can select: Unsure > which will load docs into their Unsorted folder,
-// Identification, IRS Notices, IP Pins, Tax Returns, Transcripts."
-// Staff see every folder elsewhere; this list is only what a CLIENT may pick.
-const TAX_FOLDERS: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'unsorted_uploads',       label: 'Unsure',          icon: 'help-circle-outline' },
-  { key: 'tax_identification',     label: 'Identification',  icon: 'card-outline' },
-  { key: 'tax_irs_notices',        label: 'IRS Notices',     icon: 'mail-open-outline' },
-  { key: 'tax_ip_pins',            label: 'IP Pins',         icon: 'key-outline' },
-  { key: 'tax_return_information', label: 'Tax Returns',     icon: 'information-circle-outline' },
-  { key: 'tax_prior_transcripts',  label: 'Transcripts',     icon: 'reader-outline' },
-];
+// The client-profile spec gave tax clients six folders to pick from: "Unsure >
+// which will load docs into their Unsorted folder, Identification, IRS Notices,
+// IP Pins, Tax Returns, Transcripts." The checklist's kinds took their place
+// on 15 Dec 2026, each still filed to one of those folders. Unsure stays, as
+// the way out for a client who cannot tell what they have.
+const TAX_UNSURE = { key: 'unsorted_uploads', label: 'Not sure what it is', icon: 'help-circle-outline' } as const;
 
 type UploadOption = {
   id: string;                       // stable selection key
   label: string;
+  /** One line under the choice, on what counts as it. */
+  hint?: string;
   icon: keyof typeof Ionicons.glyphMap;
   folder: string;                   // folder table the file is written to
   requirement: RequiredItem | null; // set → also opens a requirement slot
+  /**
+   * A tax document is asked for once a season, not monthly: its slot is opened
+   * for the season, and there is no month to ask for.
+   */
+  season?: string;
 };
 
 type OptionGroup = { title: string; options: UploadOption[] };
@@ -210,6 +216,7 @@ export function ClientUploadModal({
           id: `tax:${taxItem.key}`, label: taxItem.label, icon: 'document-text-outline',
           folder: taxItem.folder,
           requirement: { service: 'TAX', key: taxItem.key, label: taxItem.label },
+          season: taxItem.season,
         }],
       }];
     }
@@ -243,12 +250,21 @@ export function ClientUploadModal({
     });
 
     if (svcs.includes('TAX')) {
-      out.push({
-        title: 'Tax',
-        options: TAX_FOLDERS.map(f => ({
-          id: `folder:${f.key}`, label: f.label, icon: f.icon,
-          folder: f.key, requirement: null,
-        })),
+      TAX_UPLOAD_GROUPS.forEach((group, gi) => {
+        const options: UploadOption[] = group.kinds.map(k => ({
+          id: `tax:${k.key}`, label: k.label, hint: k.hint, icon: k.icon,
+          folder: k.folder,
+          requirement: { service: 'TAX', key: k.key, label: k.label },
+          season: TAX_SEASON,
+        }));
+        if (gi === TAX_UPLOAD_GROUPS.length - 1) {
+          options.push({
+            id: `folder:${TAX_UNSURE.key}`, label: TAX_UNSURE.label, icon: TAX_UNSURE.icon,
+            hint: "We'll sort it for you.",
+            folder: TAX_UNSURE.key, requirement: null,
+          });
+        }
+        out.push({ title: group.title, options });
       });
     }
 
@@ -408,7 +424,9 @@ export function ClientUploadModal({
             documentType: option.folder,
             uploadedByRole: 'client',
             uploadedBy: user.email,
-            period,
+            // No month was asked for a tax document; the column's own default
+            // fills it in, rather than a month the client never chose.
+            period: option.season ? null : period,
           });
           if (doc) {
             if (notify) {
@@ -447,7 +465,7 @@ export function ClientUploadModal({
             // slot being one per month meant the back-filled file took the seat
             // of whatever September was waiting for.
             // A tax document is asked for once a season, not monthly.
-            month:          taxItem ? taxItem.season : period,
+            month:          option.season ?? period,
           });
         }
       }
@@ -566,13 +584,17 @@ export function ClientUploadModal({
                             color={active ? '#E8B923' : Colors.textMuted}
                           />
                           <Ionicons name={opt.icon} size={16} color={active ? '#B5905B' : Colors.textMuted} />
-                          <Text
-                            style={[s.folderText, active && { color: Colors.textPrimary, fontWeight: '700' }]}
-                            numberOfLines={1}
-                          >
-                            {opt.label}
-                          </Text>
-                          {opt.requirement && <View style={s.reqDot} />}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text
+                              style={[s.folderText, active && { color: Colors.textPrimary, fontWeight: '700' }]}
+                              numberOfLines={1}
+                            >
+                              {opt.label}
+                            </Text>
+                            {!!opt.hint && <Text style={s.folderHint} numberOfLines={2}>{opt.hint}</Text>}
+                          </View>
+                          {/* The dot is the monthly progress; a tax document is for the season. */}
+                          {opt.requirement && opt.requirement.service !== 'TAX' && <View style={s.reqDot} />}
                         </TouchableOpacity>
                       );
                     })}
@@ -678,7 +700,7 @@ export function ClientUploadModal({
                 )}
 
                 {/* A tax document is for the season, so there is no month to ask. */}
-                {selected && !taxItem && (
+                {selected && !selected.season && (
                   <>
                     <Text style={s.label}>Month</Text>
                     <PeriodPicker
@@ -854,7 +876,8 @@ const s = StyleSheet.create({
   noteInput: { color: Colors.textPrimary, fontSize: 14, backgroundColor: Colors.bgMid, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
   folderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, marginBottom: 6, backgroundColor: Colors.bgMid },
   folderRowActive: { borderColor: 'rgba(232,185,35,0.5)', backgroundColor: 'rgba(232,185,35,0.1)' },
-  folderText: { color: Colors.textSecondary, fontSize: 14, flex: 1 },
+  folderText: { color: Colors.textSecondary, fontSize: 14 },
+  folderHint: { color: Colors.textMuted, fontSize: 11.5, lineHeight: 15, marginTop: 1 },
   // Marks a row that counts toward the monthly Required Documents progress.
   reqDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#E8B923' },
   /* "more content this way" fades over the scroll area */

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
-import { TAX_DOCS, taxDocLabel } from '../lib/taxOnboarding';
+import { TAX_DOCS, TAX_SEASON, taxDocLabel } from '../lib/taxOnboarding';
+import { labeledUpload, taxDocKind } from '../lib/taxDocKinds';
 
 // ── Required recurring monthly uploads (the "Needs from Clients") ─────────────
 // NOTE: These are what the CLIENT provides — they drive the upload progress bar.
@@ -541,22 +542,36 @@ export async function rejectRequirementForDocument(documentId: string, rejectedB
  * Admin-side: which required item (if any) the CLIENT tagged this upload with.
  * Returns the matching RequiredItem so the approve modal can show it read-only.
  */
-export async function getRequirementForDocument(documentId: string): Promise<RequiredItem | null> {
+export async function getRequirementForDocument(
+  documentId: string,
+  /** The file's name: how a tax upload with no slot of its own says what it is. */
+  docName?: string | null,
+): Promise<RequiredItem | null> {
   const { data, error } = await supabase
     .from('document_requirements')
     .select('service, requirement_key, client_email, month')
     .eq('document_id', documentId)
     .maybeSingle();
   if (error) { console.error('getRequirementForDocument:', error.message); return null; }
-  if (!data) return null;
+  if (!data) {
+    // A tax document's slot points at one file, the first of the latest batch
+    // sent for it. Every other file still says what it is in front of its
+    // name ("W-2 — w2.pdf"), as the client picked it.
+    const up = labeledUpload(docName, TAX_SEASON);
+    if (up?.onboardingKey) return { service: 'TAX', key: up.onboardingKey, label: up.label };
+    return up?.kind ? { service: 'TAX', key: up.kind.key, label: up.kind.label } : null;
+  }
 
   const service = data.service as RequirementService;
 
-  // A document from the tax onboarding checklist: named as the client saw it,
-  // for the season its slot holds in the month column.
+  // A tax document: from the onboarding checklist, named as the client saw it
+  // for the season its slot holds in the month column, or one of the kinds a
+  // client picks when uploading.
   if (service === 'TAX') {
     const doc = TAX_DOCS.find(d => d.key === data.requirement_key);
-    return doc ? { service, key: doc.key, label: taxDocLabel(doc, data.month) } : null;
+    if (doc) return { service, key: doc.key, label: taxDocLabel(doc, data.month) };
+    const kind = taxDocKind(data.requirement_key);
+    return kind ? { service, key: kind.key, label: kind.label } : null;
   }
 
   // Per-account bank item → name it from the client's configured accounts.

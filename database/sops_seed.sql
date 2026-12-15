@@ -18,7 +18,10 @@
 -- Updated 2026-10-29 for the activity emails (src/lib/activityEmail.ts): what
 -- clients, Team One and staff are emailed about, listed in internal-emails.
 --
--- 28 for clients, 10 for Team One, 26 internal. The audience is a security
+-- Updated 2026-12-16 for the tax documents checklist (src/lib/taxDocKinds.ts):
+-- what a tax client chooses on upload, and the Tax Docs Received page.
+--
+-- 28 for clients, 10 for Team One, 27 internal. The audience is a security
 -- boundary, enforced by RLS (sops.sql, sops_team_one.sql), not a label.
 --
 -- Run database/sops.sql and database/sops_team_one.sql first.
@@ -115,13 +118,16 @@ If you have both Bookkeeping and CFO with us, you see both lists, labelled "Book
  $t$What documents do I need to send? (Tax)$t$,
  $b$Tax clients have **no monthly checklist**. Send what your accountant asks for, when they ask.
 
-When you press **Upload**, choose the document type that fits:
-- **Identification**: driver's license, passport or other ID
-- **IRS Notices**: letters from the IRS
-- **IP Pins**
-- **Tax Returns**
-- **Transcripts**
-- **Unsure**: W-2s, 1099s and anything else, or whenever you are not sure. It goes to **Unsorted Uploads** and we file it for you.$b$,
+When you press **Upload**, choose what the document is. Each one goes to the right folder for you:
+- **Valid ID / Driver's License**: yours, and your spouse's if you file together. Front and back.
+- **Social Security Card**: yours, and each dependent's.
+- **Proof of Relationship**: a birth certificate for each dependent.
+- **Proof of income**: choose **W-2**, **1099**, **1098** or **Other Income Statement** (alimony, rental income, gambling winnings and the like).
+- **IRS Letter**, **Proof of Head of Household** (a utility bill, lease or rent receipt), **Certification of Schedule C**, **Schedule C Reconstruct**, **Proof of Expenses** (receipts), **Business Cards or Flyers**, **Notarized Document** and **Prior Year Tax Return**.
+- **IP PIN** and **IRS Transcript**.
+- **Not sure what it is**: whenever you can't tell. It goes to **Unsorted Uploads** and we file it for you.
+
+A tax document is for the season, so you are not asked for a month.$b$,
  'client', 'requirements', array['tax', 'required documents', 'what do i send', 'w-2', '1099', 'tax documents'], array['TAX'], true),
 ('client-find-documents',
  $t$Where are my documents?$t$,
@@ -305,7 +311,7 @@ If you do not see it, we have not set one up for you yet. Ask your accountant.$b
  $t$FTG asked me for a document$t$,
  $b$Our requests appear on your dashboard under **What's Missing** as **Requested by FTG**, with what we need.
 
-Send it with the gold **Upload** button. Choose the closest document type; for anything that does not fit, use **Unsure** (tax), **Additional BK Docs** or **Additional CFO Docs**. Add a note saying which request it answers.
+Send it with the gold **Upload** button. Choose the closest document type; for anything that does not fit, use **Not sure what it is** (tax), **Additional BK Docs** or **Additional CFO Docs**. Add a note saying which request it answers.
 
 The request stays on the list until the end of the month, even after you send it. That is expected.$b$,
  'client', 'requirements', array['requested', 'requested by ftg', 'asked for', 'document request', 'need from me'], array[]::text[], true),
@@ -515,7 +521,7 @@ Every file staff upload starts as pending on the client, in any folder, so clien
 
 1. Find the client's file: search, then open the client's card, or switch to the list view, which opens on **Pending FTG**: client uploads waiting on us.
 2. Press **Accept**. The **Approve Upload** window shows the client's note.
-   - If the client chose a monthly item when uploading, press **Approve**.
+   - If the client chose a monthly item or a tax document type when uploading, press **Approve**.
    - If not, pick the item it answers and press **Approve & Tag**, or **Approve only**.
    The item turns green on the client's dashboard.
 3. Or press **Reject**, write the reason, then **Reject**. The client sees "Sent back by FTG. Please upload it again" and your reason on the file. The reason is optional, but always write one; it is all the client gets.
@@ -638,6 +644,16 @@ A deactivated staff, admin or Team One login is signed straight out with "This a
 
 The client opens theirs from **Profile → Financial Dashboard**. The list is built into the app, so adding a client's dashboard needs Angelo.$b$,
  'internal', 'reports', array['financial reports', 'dashboard', 'client dashboard', 'p&l', 'balance sheet', 'roadmap', 'tldr'], array[]::text[], true),
+('internal-tax-docs-received',
+ $t$Tax Docs Received$t$,
+ $b$**Tax Docs Received** in the menu shows what tax clients have sent this season, on FTG's tax documents checklist. On a phone, open it from **Profile → Tax Docs Received**.
+
+- When a tax client uploads, they choose what each file is: a line of the checklist, and for proof of income one of **W-2**, **1099**, **1098** or **Other Income Statement**. The file's name starts with what they chose, such as "W-2 — acme.pdf".
+- The page totals the files by that choice: how many were received, accepted, waiting on review and sent back, for all tax clients or for one. **Consent to Use (7216)** and **Consent to Disclosure** show as covered in the Welcome Packet and in Data Privacy; nobody uploads them.
+- Under **By client**, search for a client and open them to see their files under each line. Press a file to open it. Accept or reject it on the **Documents** page as usual.
+- A file counts by the start of its name, wherever it is moved, so keep that part when renaming one. Files sent as **Not sure what it is**, or sent before the types were added, have no type and are not counted.
+- A season runs from 1 November to 1 November: the 2027 season is the 2026 tax year.$b$,
+ 'internal', 'documents', array['tax docs received', 'tax documents', 'tax checklist', 'w-2', '1099', '1098', 'proof of income', 'documents received', 'tax season'], array['TAX'], true),
 ('internal-tax-nitro',
  $t$How Tax Nitro files, contracts and invoices reach the app$t$,
  $b$Everything is matched on email: the client's email in Tax Nitro must be the same as in the app.

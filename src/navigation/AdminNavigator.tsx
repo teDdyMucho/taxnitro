@@ -28,6 +28,7 @@ import { getProfile } from '../db/profiles';
 import { FinancialReportsScreen } from '../screens/admin/FinancialReportsScreen';
 import { HowToScreen } from '../screens/main/HowToScreen';
 import { TeamOneReviewScreen } from '../screens/admin/TeamOneReviewScreen';
+import { TaxDocsReceivedScreen } from '../screens/admin/TaxDocsReceivedScreen';
 import { countTeamOneItems, ESCALATION_EMAIL, type TeamOneStatus } from '../db/teamOne';
 import { countUnreadChat } from '../db/teamOneChat';
 import { openingClientView } from '../lib/clientView';
@@ -37,7 +38,7 @@ import { openingClientView } from '../lib/clientView';
 // 'Reports' used to open Clyde's own report generator (public/financial-report.html).
 // It now opens our own client dashboards instead; the old page and its
 // ReportsScreen are still in the repo, unreferenced.
-type AdminTab = 'Dashboard' | 'Documents' | 'Clients' | 'TeamOne' | 'Staff' | 'Workflow' | 'Reports' | 'HowTo' | 'Profile';
+type AdminTab = 'Dashboard' | 'Documents' | 'TaxDocs' | 'Clients' | 'TeamOne' | 'Staff' | 'Workflow' | 'Reports' | 'HowTo' | 'Profile';
 
 interface NavItem {
   name: AdminTab;
@@ -55,6 +56,9 @@ const TEAM_ONE_TABS: AdminTab[] = ['Clients', 'TeamOne', 'HowTo', 'Profile'];
 const NAV_ITEMS: NavItem[] = [
   { name: 'Dashboard', label: 'Dashboard', active: 'grid',          inactive: 'grid-outline' },
   { name: 'Documents', label: 'Documents', active: 'documents',     inactive: 'documents-outline' },
+  // What tax clients have sent this season, totalled by what they said each
+  // file is (Camaree, 15 Dec 2026). On a phone it is opened from Profile.
+  { name: 'TaxDocs',   label: 'Tax Docs Received', active: 'file-tray-full', inactive: 'file-tray-full-outline' },
   { name: 'Clients',   label: 'Clients',   active: 'people',        inactive: 'people-outline' },
   // What Team One has sent, waiting on staff. Team One itself sees it as My Updates.
   // Every outside team's updates, one team at a time (Team One, LaFrenz Nickle
@@ -228,6 +232,7 @@ export function AdminNavigator({ onLogout, clientView }: {
           />
         );
       case 'Documents': return <AdminDocumentsScreen />;
+      case 'TaxDocs':   return <TaxDocsReceivedScreen />;
       case 'Clients':
         return (
           <ClientListScreen
@@ -259,7 +264,15 @@ export function AdminNavigator({ onLogout, clientView }: {
       case 'Workflow':  return <WorkflowDashboardScreen />;
       case 'Reports':   return <FinancialReportsScreen />;
       case 'HowTo':     return <HowToScreen onBack={isDesktop ? undefined : () => handleTabPress('Profile')} />;
-      case 'Profile':   return <ProfileScreen onLogout={onLogout} onOpenHowTo={() => handleTabPress('HowTo')} />;
+      case 'Profile':
+        return (
+          <ProfileScreen
+            onLogout={onLogout}
+            onOpenHowTo={() => handleTabPress('HowTo')}
+            // Staff only: Team One is an outside team.
+            onOpenTaxDocs={isTeamOne ? undefined : () => handleTabPress('TaxDocs')}
+          />
+        );
     }
   };
 
@@ -410,7 +423,8 @@ export function AdminNavigator({ onLogout, clientView }: {
         },
       ]}>
         <View style={mob.tabBar}>
-          {visibleItems.filter(i => i.name !== 'HowTo').map(item => {
+          {/* No room along the bottom for these two; Profile opens them. */}
+          {visibleItems.filter(i => i.name !== 'HowTo' && i.name !== 'TaxDocs').map(item => {
             const isActive = activeTab === item.name;
             return (
               <TouchableOpacity
