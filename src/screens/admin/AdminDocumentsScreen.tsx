@@ -57,7 +57,8 @@ import {
   formatMonthLabel,
   serviceLabel,
 } from '../../db/requirements';
-import { TAX_SEASON } from '../../lib/taxOnboarding';
+import { TAX_DOC_KINDS, isTaxDocFolder, taxDocKind, taxSeasonOf } from '../../lib/taxDocKinds';
+import { labelTaxDocument } from '../../db/taxDocsReceived';
 import { useWheelScroll } from '../../hooks/useWheelScroll';
 import { emailClientAbout } from '../../lib/activityEmail';
 
@@ -190,9 +191,11 @@ const rj = StyleSheet.create({
 // pending slot to accepted (yellow → green). For legacy/untagged uploads (no client
 // tag) the admin can still manually pick the item as a fallback.
 
-function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
+function ApproveTagModal({ visible, doc, taxClient, onConfirm, onCancel }: {
   visible: boolean;
   doc: Document | null;
+  /** The client takes TAX, so a file of theirs may be on the tax checklist. */
+  taxClient: boolean;
   onConfirm: (item: RequiredItem | null) => void;
   onCancel: () => void;
 }) {
@@ -246,12 +249,17 @@ function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
   // Admin can tag which required item this upload fulfills. Show Bookkeeping and CFO
   // groups (both services' items). Each item is keyed by service+key so BK and CFO
   // items with the same key (e.g. bank_statements) don't select together.
-  const services: Array<RequiredItem['service']> = ['BK', 'CFO'];
+  //
+  // A tax client's file can be on the tax documents checklist instead, and
+  // Tax Docs Received counts it only once it says which line. Those come first.
+  const asksTax = taxClient && isTaxDocFolder(doc?.document_type);
+  const services: Array<RequiredItem['service']> = asksTax ? ['TAX', 'BK', 'CFO'] : ['BK', 'CFO'];
 
   // Items offered by the manual picker, with the generic "Bank Statements" row
   // replaced by one row per account this client was set up with. No accounts
   // configured → the generic row stays.
   const pickerItems = (svc: RequiredItem['service']): RequiredItem[] =>
+    svc === 'TAX' ? TAX_DOC_KINDS.map(k => ({ service: 'TAX', key: k.key, label: k.label })) :
     REQUIRED_UPLOADS
       .filter(i => i.service === svc)
       .flatMap(i =>
@@ -293,7 +301,7 @@ function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
                 The client uploaded this for{' '}
                 <Text style={{ fontWeight: '800' }}>
                   {/* A tax document is for the season, not a month. */}
-                  {clientTag.service === 'TAX' ? `the ${TAX_SEASON} tax season` : formatMonthLabel(monthOf())}
+                  {clientTag.service === 'TAX' && doc ? `the ${taxSeasonOf(doc.created_at)} tax season` : formatMonthLabel(monthOf())}
                 </Text>:
               </Text>
               <View style={at.tagCard}>
@@ -319,10 +327,16 @@ function ApproveTagModal({ visible, doc, onConfirm, onCancel }: {
           ) : (
             // ── Untagged upload → admin picks the required item it fulfills ──
             <>
-              <Text style={at.prompt}>
-                Tag which required item this fulfills for{' '}
-                <Text style={{ fontWeight: '800' }}>{formatMonthLabel(monthOf())}</Text>:
-              </Text>
+              {asksTax ? (
+                <Text style={at.prompt}>
+                  What is this document? A tax document counts on the client's checklist once it has a label.
+                </Text>
+              ) : (
+                <Text style={at.prompt}>
+                  Tag which required item this fulfills for{' '}
+                  <Text style={{ fontWeight: '800' }}>{formatMonthLabel(monthOf())}</Text>:
+                </Text>
+              )}
 
               <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
                 {services.map(svc => (
@@ -703,11 +717,20 @@ export function AdminDocumentsScreen() {
           // an August P&L in September satisfied September's slot with it, and
           // took the place of whatever September was actually waiting for.
           // A tax document's slot is for the season, as its upload opened it.
-          month:          requirement.service === 'TAX' ? TAX_SEASON : periodOf(doc),
+          month:          requirement.service === 'TAX' ? taxSeasonOf(doc.created_at) : periodOf(doc),
           taggedBy:       approver,
         });
       }
-      setDocuments(prev => prev.map(d => d.id === doc.id ? { ...d, approval_status: 'approved', approved_by: approver } : d));
+      // A tax document says what it is in front of its name, whoever chose it.
+      // One the client already labeled keeps the name it has.
+      const kind = !autoFlipped && requirement?.service === 'TAX' ? taxDocKind(requirement.key) : undefined;
+      let name = doc.name;
+      if (kind) {
+        const labeled = await labelTaxDocument({ id: doc.id, name, table, createdAt: doc.created_at }, kind);
+        if (labeled) name = labeled;
+        else Alert.alert('Approved, but not labeled', "The label was not saved. Add it from Tax Docs Received on the client's profile.");
+      }
+      setDocuments(prev => prev.map(d => d.id === doc.id ? { ...d, name, file_name: name === doc.name ? d.file_name : name, approval_status: 'approved', approved_by: approver } : d));
       // The client hears their upload was accepted. FTG's own files are theirs to approve.
       if (doc.uploaded_by_role === 'client') emailClientAbout(doc.email, 'accepted');
     }
@@ -1226,6 +1249,7 @@ export function AdminDocumentsScreen() {
       <ApproveTagModal
         visible={!!approveDoc}
         doc={approveDoc}
+        taxClient={!!clientByEmail.get((approveDoc?.email ?? '').toLowerCase())?.services?.includes('TAX')}
         onConfirm={item => { if (approveDoc) handleApprove(approveDoc, item); }}
         onCancel={() => setApproveDoc(null)}
       />

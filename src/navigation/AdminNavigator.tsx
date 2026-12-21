@@ -114,7 +114,7 @@ export function AdminNavigator({ onLogout, clientView }: {
   // unmounted when another tab is shown, and its own state goes with it.
   const [clientFolderKey, setClientFolderKey] = useState<string | null>(null);
   // Where Back on a client's page goes, when they were opened from somewhere
-  // other than the client list — the dashboard's progress lists.
+  // other than the client list — the dashboard's progress lists, or Tax Docs.
   const [backTo, setBackTo] = useState<AdminTab | null>(null);
   // "View as client": whose portal is being looked at, read-only. Held here
   // rather than on the client's page, so closing it lands back on that page.
@@ -203,6 +203,7 @@ export function AdminNavigator({ onLogout, clientView }: {
           client={selectedClient}
           openFolderKey={clientFolderKey}
           onFolderChange={setClientFolderKey}
+          openTaxDocs={backTo === 'TaxDocs'}
           onBack={() => {
             setSelectedClient(null); setClientFolderKey(null);
             if (backTo) { setActiveTab(backTo); setBackTo(null); }
@@ -232,7 +233,19 @@ export function AdminNavigator({ onLogout, clientView }: {
           />
         );
       case 'Documents': return <AdminDocumentsScreen />;
-      case 'TaxDocs':   return <TaxDocsReceivedScreen />;
+      case 'TaxDocs':
+        return (
+          <TaxDocsReceivedScreen
+            onOpenClient={c => {
+              // At the top of their profile, where their Tax Docs Received is.
+              setClientFolderKey(null);
+              setSelectedClient(c);
+              setShowDashboard(false);
+              setActiveTab('Clients');
+              setBackTo('TaxDocs');
+            }}
+          />
+        );
       case 'Clients':
         return (
           <ClientListScreen

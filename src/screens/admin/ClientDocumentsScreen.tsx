@@ -48,6 +48,7 @@ import { AdminUploadModal } from '../../components/AdminUploadModal';
 import { inviteClient } from '../../lib/adminUsers';
 import { ClientQuestionnairePanel } from '../../components/ClientQuestionnairePanel';
 import { ClientTaxOnboardingPanel } from '../../components/ClientTaxOnboardingPanel';
+import { ClientTaxDocsPanel } from '../../components/ClientTaxDocsPanel';
 import {
   monthOf, formatMonthLabel,
   itemsForClient, requiredItemForDocName, stripRequirementPrefix,
@@ -67,6 +68,8 @@ interface Props {
    */
   openFolderKey?: string | null;
   onFolderChange?: (key: string | null) => void;
+  /** Opened from Tax Docs Received in the menu: start on TAX with theirs open. */
+  openTaxDocs?: boolean;
   /** Told when the tray saves, so the screen above can update its copy. */
   onClientChange?: (client: Profile) => void;
 }
@@ -577,7 +580,7 @@ function holdsFoldersInside(table: string): boolean {
 }
 
 export function ClientDocumentsScreen({
-  client, onBack, onOpenDashboard, onViewAsClient, openFolderKey = null, onFolderChange, onClientChange,
+  client, onBack, onOpenDashboard, onViewAsClient, openFolderKey = null, onFolderChange, openTaxDocs = false, onClientChange,
 }: Props) {
   // Phone: the header's buttons drop to a second line, and the folders go three
   // to a row. One header row of back, avatar, name, status, Update Profile and a
@@ -630,7 +633,7 @@ export function ClientDocumentsScreen({
   // null → the folder list; otherwise the folder being looked inside.
   const [activeFolderKey, setActiveFolder] = useState<string | null>(openFolderKey);
   // Which service tab is showing, when the client is on more than one.
-  const [activeService, setActiveService] = useState<ClientService | null>(null);
+  const [activeService, setActiveService] = useState<ClientService | null>(openTaxDocs ? 'TAX' : null);
   // CFO has two tabs (Camaree, app notes 8): CFO, the overview a CFO client
   // opens on, and CFO DOCS, their folders. True while CFO DOCS is showing.
   const [cfoDocs, setCfoDocs] = useState(
@@ -1449,6 +1452,17 @@ export function ClientDocumentsScreen({
                     and what the client told us month by month. Internal to FTG. */}
                 {!isTeamOne && (
                   <>
+                    {/* What they have sent on the tax documents checklist. First, so
+                        coming from Tax Docs Received in the menu lands on it. */}
+                    {shownService === 'TAX' && (
+                      <ClientTaxDocsPanel
+                        documents={documents}
+                        startOpen={openTaxDocs}
+                        onOpenFile={id => { const d = documents.find(x => x.id === id); if (d) handleView(d); }}
+                        onLabeled={(id, name) => setDocuments(prev =>
+                          prev.map(d => (d.id === id ? { ...d, name, file_name: name } : d)))}
+                      />
+                    )}
                     <ClientDetailsPanel clientEmail={client.email} clientName={client.full_name} />
                     {/* What FTG tells the client — it shows on their dashboard. */}
                     <ClientDetailsPanel shared clientEmail={client.email} clientName={client.full_name} />

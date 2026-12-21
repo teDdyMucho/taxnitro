@@ -10,6 +10,11 @@ import { TAX_DOCS, taxDocLabel } from './taxOnboarding';
 // uploaded, it'd be great to have a Tax Docs Received Overview page that shows
 // the totals of everything based on the selection and how it was labeled."
 //
+// Camaree, 22 Dec 2026: "Tax documents don't ever need to be pooled. it will
+// only be useful by client only." So nothing totals across clients: each
+// client's Tax Docs Received is on their own profile. The team can label a file
+// too, and a file counts only once it has been accepted.
+//
 // The lines are FTG's own checklist, in its order and with its numbers. Two of
 // them are not uploads: the 7216 consent is covered in the Welcome Packet and
 // the disclosure consent in Data Privacy, so the checklist shows them as
@@ -17,8 +22,8 @@ import { TAX_DOCS, taxDocLabel } from './taxOnboarding';
 //
 // An upload's kind is carried the way a required item's is: its label goes in
 // front of the file's name ("W-2 — w2.pdf"), and its slot in
-// document_requirements is opened for the season. The Tax Docs Received page
-// counts by the name, so a file keeps its kind wherever staff move it.
+// document_requirements is opened for the season. Tax Docs Received counts by
+// the name, so a file keeps its kind wherever staff move it.
 //
 // No database in this file. Keys are stored against slots, so a key, once
 // used, is never renamed: retire it and add a new one. They are kept apart from
@@ -100,7 +105,8 @@ export const TAX_CHECKLIST: TaxChecklistLine[] = [
   { n: 12, title: 'Business Cards, Flyers', note: 'If applicable', kinds: [
     kind('business_cards', 'Business Cards or Flyers', CLIENT_UPLOADS, 'megaphone-outline'),
   ] },
-  { n: 13, title: 'Notarized Documents (letters, childcare forms, income verification)', kinds: [
+  // No "if applicable" on the checklist itself; Camaree: "mark optional yes".
+  { n: 13, title: 'Notarized Documents (letters, childcare forms, income verification)', note: 'If applicable', kinds: [
     kind('notarized_docs', 'Notarized Document', CLIENT_UPLOADS, 'shield-checkmark-outline',
       'Letters, childcare forms, income verification.'),
   ] },
@@ -207,3 +213,31 @@ export function taxSeasonWindow(season: string): { from: string; to: string } {
   const y = Number(season);
   return { from: `${y - 1}-11-01`, to: `${y}-11-01` };
 }
+
+/** The season a file counts in, from the day it was sent. */
+export function taxSeasonOf(createdAt: string): string {
+  const d = new Date(createdAt);
+  return String(d.getUTCFullYear() + (d.getUTCMonth() >= 10 ? 1 : 0));
+}
+
+/**
+ * A file's name once staff say what it is: the new label in front, in place of
+ * any it had. A null kind takes the label off.
+ */
+export function relabeledName(name: string, kind: TaxDocKind | null, season: string): string {
+  const file = labeledUpload(name, season)?.fileName ?? name;
+  return kind ? `${kind.label}${SEP}${file}` : file;
+}
+
+// ── Where a client's tax documents are ───────────────────────────────────────
+
+/** FTG's own paperwork: nothing in these is a document the client was asked for. */
+const FTG_FOLDERS = ['tax_contracts', 'tax_invoices', 'tax_return_information'];
+
+/** A folder a labeled tax file can be in: any TAX folder, or Unsorted. */
+export const isTaxFolder = (table: string | null | undefined): boolean =>
+  !!table && (table.startsWith('tax_') || table === 'unsorted_uploads');
+
+/** One whose files staff are asked to label. */
+export const isTaxDocFolder = (table: string | null | undefined): boolean =>
+  isTaxFolder(table) && !FTG_FOLDERS.includes(table!);

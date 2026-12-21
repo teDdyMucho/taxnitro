@@ -21,6 +21,9 @@
 -- Updated 2026-12-16 for the tax documents checklist (src/lib/taxDocKinds.ts):
 -- what a tax client chooses on upload, and the Tax Docs Received page.
 --
+-- Updated 2026-12-22: Tax Docs Received is per client, on their profile. Staff
+-- can label a file, and only accepted files count.
+--
 -- 28 for clients, 10 for Team One, 27 internal. The audience is a security
 -- boundary, enforced by RLS (sops.sql, sops_team_one.sql), not a label.
 --
@@ -483,7 +486,7 @@ Tap a card to open the profile. On each card, the checklist icon shows that clie
 
 - **Service tabs** (TAX, YER, BK, CFO) show that service's folders. A service the client no longer takes still shows, marked archived, while it holds files.
 - CFO clients have two tabs: **CFO** (panels, **CFO DOCUMENTS** and **ENTER CFO SUITE**) and **CFO DOCS** (their folders).
-- Panels above the folders: **Business details** (internal only), **Notes for the client** (the client sees these), the **Team One chat**, and the **Monthly questionnaire**. When a client submits their questionnaire, accounting@ gets an email with every answer.
+- Panels above the folders: **Business details** (internal only), **Notes for the client** (the client sees these), the **Team One chat**, and the **Monthly questionnaire**. When a client submits their questionnaire, accounting@ gets an email with every answer. The TAX tab also has **Tax Docs Received**, their tax documents checklist.
 - Inside a folder, each file has view (marks it viewed), download, rename and delete. **Download all** saves everything.
 
 Approving or rejecting a client's upload is done on the **Documents** page, not here.$b$,
@@ -522,7 +525,7 @@ Every file staff upload starts as pending on the client, in any folder, so clien
 1. Find the client's file: search, then open the client's card, or switch to the list view, which opens on **Pending FTG**: client uploads waiting on us.
 2. Press **Accept**. The **Approve Upload** window shows the client's note.
    - If the client chose a monthly item or a tax document type when uploading, press **Approve**.
-   - If not, pick the item it answers and press **Approve & Tag**, or **Approve only**.
+   - If not, pick the item it answers and press **Approve & Tag**, or **Approve only**. For a tax client the tax documents are listed first, and the one you pick goes on their **Tax Docs Received**.
    The item turns green on the client's dashboard.
 3. Or press **Reject**, write the reason, then **Reject**. The client sees "Sent back by FTG. Please upload it again" and your reason on the file. The reason is optional, but always write one; it is all the client gets.
 
@@ -646,14 +649,17 @@ The client opens theirs from **Profile → Financial Dashboard**. The list is bu
  'internal', 'reports', array['financial reports', 'dashboard', 'client dashboard', 'p&l', 'balance sheet', 'roadmap', 'tldr'], array[]::text[], true),
 ('internal-tax-docs-received',
  $t$Tax Docs Received$t$,
- $b$**Tax Docs Received** in the menu shows what tax clients have sent this season, on FTG's tax documents checklist. On a phone, open it from **Profile → Tax Docs Received**.
+ $b$**Tax Docs Received** shows what one client has sent for the tax season, on FTG's tax documents checklist. Open the client's profile, choose the **TAX** tab and press **Tax Docs Received**. Or press **Tax Docs Received** in the menu (on a phone, **Profile → Tax Docs Received**) and pick the client. Clients are never added together.
 
-- When a tax client uploads, they choose what each file is: a line of the checklist, and for proof of income one of **W-2**, **1099**, **1098** or **Other Income Statement**. The file's name starts with what they chose, such as "W-2 — acme.pdf".
-- The page totals the files by that choice: how many were received, accepted, waiting on review and sent back, for all tax clients or for one. **Consent to Use (7216)** and **Consent to Disclosure** show as covered in the Welcome Packet and in Data Privacy; nobody uploads them.
-- Under **By client**, search for a client and open them to see their files under each line. Press a file to open it. Accept or reject it on the **Documents** page as usual.
-- A file counts by the start of its name, wherever it is moved, so keep that part when renaming one. Files sent as **Not sure what it is**, or sent before the types were added, have no type and are not counted.
-- A season runs from 1 November to 1 November: the 2027 season is the 2026 tax year.$b$,
- 'internal', 'documents', array['tax docs received', 'tax documents', 'tax checklist', 'w-2', '1099', '1098', 'proof of income', 'documents received', 'tax season'], array['TAX'], true),
+- **Only accepted files count.** One still waiting, or sent back, is listed on its line and says so. Accept or reject on the **Documents** page as usual.
+- When a tax client uploads, they choose what each file is: a line of the checklist, and for proof of income one of **W-2**, **1099**, **1098** or **Other Income Statement**. The file's name starts with that label, such as "W-2 — acme.pdf".
+- **To label a file yourself**, find it under **No label yet** and press **Label**, choose what it is, then **Save Label**. Files sent before the labels were added, or as **Not sure what it is**, are there. To correct a label, press **Change** beside the file; **Remove the label** takes it off. The file stays in the folder it is in.
+- You can also label a file while accepting it: the **Approve Upload** window lists the tax documents first for a tax client.
+- A file counts by the start of its name, wherever it is moved, so keep that part when renaming one.
+- A file staff uploaded waits on the client, and counts once they approve it.
+- Notarized Documents and every line marked **If applicable** are optional. **Consent to Use (7216)** and **Consent to Disclosure** show as covered in the Welcome Packet and in Data Privacy; nobody uploads them.
+- A season runs from 1 November to 1 November: the 2027 season is the 2026 tax year. A client with files from an earlier season has a button for each.$b$,
+ 'internal', 'documents', array['tax docs received', 'tax documents', 'tax checklist', 'label', 'w-2', '1099', '1098', 'proof of income', 'documents received', 'tax season'], array['TAX'], true),
 ('internal-tax-nitro',
  $t$How Tax Nitro files, contracts and invoices reach the app$t$,
  $b$Everything is matched on email: the client's email in Tax Nitro must be the same as in the app.
