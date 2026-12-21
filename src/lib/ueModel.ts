@@ -117,8 +117,8 @@ export interface RowMap {
  * and a map left on v2's numbers would have read each figure off its
  * neighbour — quietly, because both are numbers.
  *
- * Nov 2026 reads $133,881 income against $127,375 of expense, $6,506 of net
- * income at 4.9% — the four figures on their own Dashboard (v8_Nov).
+ * Nov 2026 reads $133,890 income against $120,274 of expense, $13,616 of net
+ * income at 10.2% — their own Nov 2026 Overview's net income (v9_Nov).
  */
 export const UE_ROWS: RowMap = {
   income: [33], growRow: 33, totalIncome: 34,

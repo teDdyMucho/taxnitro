@@ -297,28 +297,37 @@ const STRONG_LITTLE_HANDS_ROWS: RowMap = {
  * operating-expense list — the shape 1st Step to Greatness has, without the
  * other-income block.
  *
- * They employ nobody. There is no wages line, no payroll tax line: the work is
- * bought in, so the payroll block here is their contracted labour — outside
- * services, contract professional fees, and subcontractors within cost of
- * services. That is the same reading D&J Tropical Sno gets, whose payroll is a
- * single Contract Labor row, and it is what makes the payroll card and the days
- * of cover mean anything for them.
+ * Until November they employed nobody: the work was bought in, so the payroll
+ * block here is their contracted labour — outside services, contract
+ * professional fees, and subcontractors within cost of services — plus, from
+ * v5_Nov, the officer salary and payroll taxes they have started paying. That
+ * is the same reading D&J Tropical Sno gets, whose payroll is a single Contract
+ * Labor row, and it is what makes the payroll card and the days of cover mean
+ * anything for them.
  *
  * v3_Sep adds Interest Expense to the operating expenses (row 58), so Outside
  * Services and everything below it sit a row lower, and a credit card to the
  * balance sheet (row 92), which moves liabilities and equity down two. It also
  * restates Jan-Aug after their books were reclassified in QBO: August now reads
- * -$2,128 net income where v2 read $3,197. Sep 2026 reads $24,598 income
- * against $17,383 of cost at 29.3% — their own Dashboard's three figures.
+ * -$2,128 net income where v2 read $3,197.
+ *
+ * v5_Nov adds two rows. Payroll Expenses (Officer Salary & Payroll Taxes) goes
+ * into the operating expenses at row 66, so Rent or Lease and everything below
+ * it sit a row lower; Payroll & Other Payables goes into the liabilities at row
+ * 95, which moves the rest of the balance sheet down two. November is their
+ * first payroll month — $2,942 on that row — so it joins the payroll block
+ * beside the contracted labour. Nov 2026 reads $31,396 income against $22,479
+ * of cost, $8,917 of net income at 28%, and $17,261 of payroll: the figures
+ * their own Nov 2026 Overview states.
  */
 const TRIBAL_INDEMNITY_ROWS: RowMap = {
   income: [33, 34, 35, 36], totalIncome: 37,
-  headlineIncome: [37], headlineExpense: [43, 75],
-  payroll: [41, 54, 64],
-  opexFirst: 48, opexLast: 74, totalOpex: 75, grossProfit: 77,
-  netIncome: 79,
-  cash: 83, currentAssets: 86, cards: 92, currentLiabilities: 96,
-  draws: 101, equity: 106,
+  headlineIncome: [37], headlineExpense: [43, 76],
+  payroll: [41, 54, 64, 66],
+  opexFirst: 48, opexLast: 75, totalOpex: 76, grossProfit: 78,
+  netIncome: 80,
+  cash: 84, currentAssets: 87, cards: 93, currentLiabilities: 98,
+  draws: 103, equity: 108,
 };
 
 /**
@@ -368,10 +377,11 @@ const ENTRIES: Entry[] = [
       // revenue and 34% above their own net income. Staff would have been
       // reading figures the workbook Paul sends them does not contain.
       forecast: 'workbook',
-      // v8_Nov closes November; December 2026 is forecast. It restates
-      // October's net income to $2,064.16, from v7_Oct's $3,227.17, on
-      // $1,163.01 more in expenses. (v7 restated September's net income to a
-      // $14,497 loss; v5 restated August, which v4 had at $49,790 of revenue,
+      // v9_Nov replaces v8_Nov; December 2026 is still forecast. November's
+      // net income is $13,616.03 where v8 had $6,506.34, and Aug–Oct are
+      // restated: October to a $761.80 loss, from v8's $2,064.16, and
+      // September to a $17,157.20 loss. (v7 restated September's net income to
+      // a $14,497 loss; v5 restated August, which v4 had at $49,790 of revenue,
       // to $106,259 — v4's August was not yet fully booked.)
       lastActual: 10,
       cfoLevel: 'Monthly',
@@ -422,11 +432,12 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/accessGrantedSheetsNotes').then(m => m.ACCESS_GRANTED_NOTES),
       rows: ACCESS_GRANTED_ROWS,
       forecast: 'workbook',
-      // v5_Oct closes October; the workbook forecasts Nov–Dec 2026. Same rows
-      // as v4, with September's net income restated to $17,166. (v4 restated
-      // Feb, Apr, May, Jul and Aug after their books were reclassified:
-      // February's revenue is $49,355 where v3.1 had $168,355.)
-      lastActual: 9,
+      // v6_Nov closes November; the workbook forecasts December 2026. Same
+      // rows as v5. Jul–Oct net income is restated up by $29 a month ($32.70
+      // in October, now $4,849.17). (v5 restated September's net income to
+      // $17,166; v4 restated Feb, Apr, May, Jul and Aug after their books were
+      // reclassified: February's revenue is $49,355 where v3.1 had $168,355.)
+      lastActual: 10,
       cfoLevel: 'Quarterly',
     },
   },
@@ -442,12 +453,12 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/battleProtectionSheetsNotes').then(m => m.BATTLE_PROTECTION_NOTES),
       rows: BATTLE_PROTECTION_ROWS,
       forecast: 'workbook',
-      // v11_Oct closes October; the workbook forecasts Nov–Dec 2026. Same rows
-      // as v8; April and September are restated, September's net income to
-      // $39,913. Their own roadmap is back: Paul removed the Access Granted one
-      // that had been sitting in its place. v11's FS-A fills Nov–Dec with 0,
-      // which the FS-A tab leaves blank.
-      lastActual: 9,
+      // v12_Nov closes November; the workbook forecasts December 2026. Same
+      // rows as v8. April, August and October are restated: October's net
+      // income is $17,343.66, from v11's $20,342.71. (v11 restated April and
+      // September, September's net income to $39,913, and brought back their
+      // own roadmap in place of the Access Granted one.)
+      lastActual: 10,
       cfoLevel: 'Quarterly',
     },
   },
@@ -484,10 +495,11 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/tribalIndemnitySheetsNotes').then(m => m.TRIBAL_INDEMNITY_NOTES),
       rows: TRIBAL_INDEMNITY_ROWS,
       forecast: 'workbook',
-      // v4_Oct closes October; the workbook forecasts Nov–Dec 2026. Jan–May
-      // and Aug are restated after their QuickBooks recoding: August's net
-      // income is $200, where v3_Sep had a $2,128 loss.
-      lastActual: 9,
+      // v5_Nov closes November; the workbook forecasts December 2026. Jan–Jul
+      // and Sep are restated: September's net income is $9,155.54, from v4's
+      // $7,215.18. (v4 restated Jan–May and Aug after their QuickBooks
+      // recoding: August's net income is $200, where v3_Sep had a $2,128 loss.)
+      lastActual: 10,
       cfoLevel: 'Monthly',
     },
   },
@@ -542,11 +554,11 @@ const ENTRIES: Entry[] = [
       loadNotes: () => import('../data/steerSheetsNotes').then(m => m.STEER_NOTES),
       rows: STEER_ROWS,
       forecast: 'workbook',
-      // v5_Oct closes October; the workbook forecasts Nov–Dec 2026. Same rows
-      // as v4; every month's net income is $557 higher, the monthly
-      // uncategorised journal removed with the October QuickBooks export, and
-      // February's $1,272 higher.
-      lastActual: 9,
+      // v6_Nov closes November; the workbook forecasts December 2026. Same
+      // rows as v5, and nothing before November is restated. (v5 raised every
+      // month's net income by $557, the monthly uncategorised journal removed
+      // with the October QuickBooks export, and February's by $1,272.)
+      lastActual: 10,
       cfoLevel: 'Quarterly',
     },
   },
