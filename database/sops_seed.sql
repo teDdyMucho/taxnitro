@@ -563,7 +563,7 @@ Not emailed: files and paid invoices that come in from Tax Nitro, and escalation
 
 **Subfolders in Browse**: **New Subfolder**; tap a chip to filter and again to step in; **Rename**, **Move to another folder**, **Delete** (the files inside stay and become unfiled).
 
-**On a client's profile**: **Add New Folder**. On a folder tile, the pencil renames, the arrow moves it into another folder (**Move Here**), and the trash deletes it (its files go back to the folder above).
+**On a client's profile**: **Add New Folder**. On a folder tile, the pencil renames, the arrow moves it and everything in it into another folder of theirs or a TAX folder such as **IRS Notices** (**Move Here**), and the trash deletes it (its files go back to the folder above).
 
 Deleting a file also deletes its messages and its checklist credit. Careful with older shared folders: deleting one from a profile deletes it for every client.$b$,
  'internal', 'documents', array['move file', 'rename', 'delete', 'subfolder', 'new folder', 'browse', 'organize', 'file away'], array[]::text[], true),

@@ -324,7 +324,8 @@ type FolderDest =
  * it, and not the older shared folders, which belong to every client. A folder
  * already inside another can also go back out to the main list.
  *
- * A TAX folder of theirs can also go into any of the TAX folders. Out of one,
+ * Any folder of theirs can also go into the TAX folders, wherever it was made:
+ * a Tax Return folder made on the CFO tab belongs in one of them. Out of one,
  * to the main list, is into Other Tax Docs, whose folders are on that list.
  */
 function MoveFolderSheet({ sub, subfolders, taxFolders, onClose, onMove }: {
@@ -356,8 +357,9 @@ function MoveFolderSheet({ sub, subfolders, taxFolders, onClose, onMove }: {
       ? { key: 'tbl:tax_additional_docs', dest: { kind: 'table', table: 'tax_additional_docs' }, where: folderTableLabel('tax_additional_docs') }
       : nested ? { key: 'top', dest: { kind: 'top' }, where: 'Not inside another folder' }
       : null;
-  // The TAX folders take TAX folders only, so a BK folder cannot end up in one.
-  const taxRows = sub.parent_table.startsWith('tax_')
+  // Every TAX folder but the one it is already in. Not for the older shared
+  // folders, which are every client's: moving one would move it for them all.
+  const taxRows = owner !== ''
     ? taxFolders.filter(t => !(t === sub.parent_table && !nested))
     : [];
 
