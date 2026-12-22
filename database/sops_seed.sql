@@ -76,7 +76,7 @@ The gold chat bubble at the bottom right is the assistant. Ask it how anything w
  'client', 'account', array['menu', 'navigation', 'where is', 'sidebar', 'pages', 'find'], array[]::text[], true),
 ('client-dashboard',
  $t$What does my dashboard show?$t$,
- $b$Your dashboard has three columns.
+ $b$Your dashboard has three columns. If we have built you a financial dashboard, the **Financial Reports** card above them opens it.
 
 **What's New**: files we added for you in the last 30 days (marked NEW until you open them), our replies on your files, and uploads we accepted recently.
 
@@ -306,10 +306,10 @@ Your profile also shows how many documents you have, how many you have viewed an
  'client', 'account', array['profile', 'change name', 'photo', 'avatar', 'change password', 'email change', 'account details'], array[]::text[], true),
 ('client-financial-dashboard',
  $t$Where is my financial dashboard?$t$,
- $b$If we have built a financial dashboard for you, open **Profile → Financial Dashboard**. Its tabs include the dashboard itself, **Profit & Loss**, **Balance Sheet** and **Financial Roadmap**. Press **Back to Profile** to return.
+ $b$If we have built a financial dashboard for you, press **Financial Reports** on your **Dashboard**, or open **Profile → Financial Dashboard**. Its tabs include the dashboard itself, **Profit & Loss**, **Balance Sheet** and **Financial Roadmap**, and, once we have prepared them, the month's **Overview** and your **Budget**. Press **Back to Dashboard** or **Back to Profile** to return.
 
 If you do not see it, we have not set one up for you yet. Ask your accountant.$b$,
- 'client', 'reports', array['financial dashboard', 'financials', 'p&l', 'profit and loss', 'balance sheet', 'roadmap', 'reports'], array[]::text[], true),
+ 'client', 'reports', array['financial dashboard', 'financial reports', 'financials', 'p&l', 'profit and loss', 'balance sheet', 'roadmap', 'budget', 'overview', 'reports'], array[]::text[], true),
 ('client-requested-by-ftg',
  $t$FTG asked me for a document$t$,
  $b$Our requests appear on your dashboard under **What's Missing** as **Requested by FTG**, with what we need.
@@ -424,15 +424,16 @@ Anything already sent is saved. An update or chat message you had not sent yet i
  $t$The staff menu: what each page is for$t$,
  $b$- **Dashboard**: work progress by service, documents waiting on us or on clients, recent uploads.
 - **Documents**: every client's files. Approve or reject uploads here, answer file messages from the reply bell, and use **Browse** to move files.
+- **Tax Docs Received**: a card for each tax client, A–Z, with how many of their tax documents we have accepted this season. On a phone, open it from **Profile**.
 - **Clients**: find, add and update clients, and open a client's profile.
-- **Team One**: review what Team One sends for a decision.
-- **Staff** (admins only): add staff, admins and Team One logins, change roles, deactivate.
-- **Financial Reports**: the client financial dashboards.
-- **How-to**: every procedure with its video, for staff, clients and Team One. On a phone, open it from **Profile**.
+- **Partner Access**: review what each partner team (Team One, LaFrenz Nickle CPA…) sends for a decision. Pick the team at the top.
+- **Staff** (admins only): add staff, admins and partner logins, change roles, deactivate.
+- **Financial Reports**: a card for each client with a financial dashboard, A–Z.
+- **How-to**: every procedure with its video, for staff, clients and partners. On a phone, open it from **Profile**.
 - **Profile**: your own account.
 
-The red number on **Team One** counts items waiting for review plus unread Team One chat messages; admins and Daja also count escalated items. The gold chat bubble answers how-to questions and raises bug tickets. The app reopens the client and folder you last had open.$b$,
- 'internal', 'account', array['menu', 'pages', 'navigation', 'where is', 'sidebar', 'badge'], array[]::text[], true),
+The red number on **Partner Access** counts items waiting for review plus unread partner chat messages, for every team; admins and Daja also count escalated items. The gold chat bubble answers how-to questions and raises bug tickets. The app reopens the client and folder you last had open.$b$,
+ 'internal', 'account', array['menu', 'pages', 'navigation', 'where is', 'sidebar', 'badge', 'partner access', 'tax docs received'], array[]::text[], true),
 ('internal-dashboard',
  $t$Reading the staff dashboard$t$,
  $b$**Work Progress** cards (TAX, YER, BK, CFO) count clients by the **Work Progress** set on each client in **Update Profile**: Not Started, In Progress, Completed (TAX and YER) or Current (BK and CFO). BK and CFO **Current** goes back to Not Started on the 1st of each month.
@@ -482,22 +483,22 @@ Tap a card to open the profile. On each card, the checklist icon shows that clie
  'internal', 'clients', array['find client', 'search', 'client list', 'filter', 'sort', 'active', 'paused', 'closed'], array[]::text[], true),
 ('internal-client-profile',
  $t$What's on a client's profile$t$,
- $b$The header has **Update Profile**, **Upload File**, **Request Doc**, and **Dashboard** (only when a financial dashboard exists).
+ $b$The header has **Update Profile**, **Upload File**, **Request Doc**, **Invite**, **Dashboard** (only when a financial dashboard exists) and **View as client**: their portal as they see it, read-only, until you press **Exit client view**.
 
 - **Service tabs** (TAX, YER, BK, CFO) show that service's folders. A service the client no longer takes still shows, marked archived, while it holds files.
 - CFO clients have two tabs: **CFO** (panels, **CFO DOCUMENTS** and **ENTER CFO SUITE**) and **CFO DOCS** (their folders).
-- Panels above the folders: **Business details** (internal only), **Notes for the client** (the client sees these), the **Team One chat**, and the **Monthly questionnaire**. When a client submits their questionnaire, accounting@ gets an email with every answer. The TAX tab also has **Tax Docs Received**, their tax documents checklist.
+- Panels above the folders: **Business details** (internal only), **Notes for the client** (the client sees these), a chat with each partner team that has the client (such as **Team One chat**), and the **Monthly questionnaire**. When a client submits their questionnaire, accounting@ gets an email with every answer. The TAX tab starts with **Tax Docs Received**, their tax documents checklist.
 - Inside a folder, each file has view (marks it viewed), download, rename and delete. **Download all** saves everything.
 
 Approving or rejecting a client's upload is done on the **Documents** page, not here.$b$,
- 'internal', 'clients', array['client profile', 'client page', 'folders', 'tabs', 'business details', 'notes', 'cfo suite'], array[]::text[], true),
+ 'internal', 'clients', array['client profile', 'client page', 'folders', 'tabs', 'business details', 'notes', 'cfo suite', 'view as client', 'client view'], array[]::text[], true),
 ('internal-update-profile',
  $t$The Update Profile tray$t$,
  $b$Open it from the client's profile (**Update Profile**) or the gear on their card.
 
 - **Name, Company Name, Plan, Client Type** (services).
 - **Work Progress** per service. BK and CFO go back to Not Started on the 1st of each month.
-- **Team One Access**: the services whose folders Team One may see.
+- **Team One Access**, and a line like it for each partner team: the services whose folders that team may see. A team shows only when it works on one of the client's services.
 - **Bank Accounts**: one monthly Bank Statements item per account.
 - **Pull their files from Tax Nitro**: brings over their Tax Nitro uploads and paid invoices.
 - **QBO Access** (CFO): "We have it" removes the QBO item from their list.
@@ -552,13 +553,13 @@ When a client rejects a file we sent, their reason arrives here as "Rejected thi
 - When we accept or send back their upload, reply on one of their files, or leave them a note: one email a few minutes later for everything done together. It says only what happened, never our words; they sign in to read the rest. Only clients who have signed in, or were sent an invite, get these.
 - Their invite, and the link when they press **Forgot Password?**.
 
-**To Team One**, about a client they have: FTG wrote in its Team One chat, decided on what they sent, or gave them the client. One email a few minutes later, naming the client.
+**To Team One**, about a client they have: FTG wrote in its Team One chat, decided on what they sent, or gave them the client. One email a few minutes later, naming the client. Other partner teams are not emailed yet.
 
 **To FTG, at accounting@**
 - A client uploaded files (with their note), wrote on a file, rejected one (with the reason) or approved one, submitted their monthly questionnaire (with every answer), changed their name, photo or password, or set a password from their invite or a Forgot Password link.
 - Team One sent an update (each service, its date and what came with it), or wrote in a client's Team One chat (with their words).
 
-Not emailed: files and paid invoices that come in from Tax Nitro, and escalations to Daja, who sees them under **Team One → Escalated**.$b$,
+Not emailed: files and paid invoices that come in from Tax Nitro, and escalations to Daja, who sees them under **Partner Access → Escalated**.$b$,
  'internal', 'messages', array['email', 'emails', 'email notification', 'who gets an email', 'notifications', 'accounting', 'info@'], array[]::text[], true),
 ('internal-move-rename-delete',
  $t$Moving, renaming and deleting files and folders$t$,
@@ -585,37 +586,39 @@ The client sees it on their dashboard under **What's Missing** as "Requested by 
 Editing a note does not notify them again. **Business details**, the panel beside it, is internal and never shown to the client.$b$,
  'internal', 'messages', array['note', 'note for client', 'shared note', 'message client', 'announcement'], array[]::text[], true),
 ('internal-team-one-access',
- $t$Giving Team One a client$t$,
- $b$Open the client's **Update Profile**, tick the services under **Team One Access**, then press **Save Changes**. The hint reads "Team One sees this client and only the folders ticked here."
+ $t$Giving a partner team a client$t$,
+ $b$Open the client's **Update Profile**. Under the team's own line, such as **Team One Access** or **LaFrenz Nickle CPA Access**, tick the services, then press **Save Changes**. The hint reads "{team} sees this client and only the folders ticked here."
 
-- Team One sees the folders of the ticked services, plus Unsorted Uploads and our subfolders. They can view and download only: no uploads, renames, moves or deletes.
-- Access is per client: every Team One login sees the same clients.
-- Untick to take a client away; their updates and chat disappear for Team One at once.
-- Team One gets an email when you give them a client, or more of its services; not when you take it away.$b$,
- 'internal', 'team-one', array['team one', 'assign', 'team one access', 'share client', 'outsource', 'give access'], array[]::text[], true),
+- The team sees the folders of the ticked services, plus Unsorted Uploads and our subfolders. They can view and download only: no uploads, renames, moves or deletes.
+- Access is per team and per client: every login of that team sees the same clients, and other teams do not see them.
+- Untick to take a client away; their updates and chat disappear for that team at once.
+- Team One gets an email when you give them a client, or more of its services; not when you take it away. Other partner teams are not emailed yet.$b$,
+ 'internal', 'team-one', array['team one', 'partner', 'partner access', 'assign', 'team one access', 'share client', 'outsource', 'give access'], array[]::text[], true),
 ('internal-team-one-review',
- $t$Reviewing what Team One sends$t$,
- $b$Go to **Team One → Waiting**. Each item is a link (Query Sheet) or a file (P&L, Balance Sheet) for one client and service.
+ $t$Reviewing what a partner team sends$t$,
+ $b$Go to **Partner Access**, pick the team at the top (Team One, LaFrenz Nickle CPA…), then **Waiting**. Each item is a link (Query Sheet) or a file (P&L, Balance Sheet) for one client and service.
 
 - **Approve**: pick the folder (it suggests Required Info for a query sheet, For Client Review for a P&L or balance sheet), then **Approve & File**. It is filed as our upload, pending on the client, and the client gets "New document from FTG".
-- **Deny**: write a note (required), then **Send back to Team One**. They see it under Needs fixing.
+- **Deny**: write a note (required), then **Send back to** the team. They see it under Needs fixing.
 - **Escalate**: send it to Daja, with an optional note.
 
-**Escalated** items: Daja and admins decide with **Revise** (back to Team One with a note) or **Note to client** (the note goes on the client's dashboard). Everyone else sees "Waiting on Daja."
+**Escalated** items: Daja and admins decide with **Revise** (back to the team with a note) or **Note to client** (the note goes on the client's dashboard). Everyone else sees "Waiting on Daja."
 
-A few minutes later Team One gets one email for what was decided (approved, denied or revised, escalated, or a note to the client), naming the client but not your note.$b$,
- 'internal', 'team-one', array['team one', 'review', 'approve', 'deny', 'escalate', 'daja', 'waiting', 'query sheet', 'p&l', 'balance sheet'], array[]::text[], true),
+A few minutes later Team One gets one email for what was decided (approved, denied or revised, escalated, or a note to the client), naming the client but not your note. Other partner teams are not emailed yet.
+
+Admins add a partner team with **Add team** at the top of **Partner Access**: its name and the services it works on.$b$,
+ 'internal', 'team-one', array['team one', 'partner', 'partner access', 'add team', 'review', 'approve', 'deny', 'escalate', 'daja', 'waiting', 'query sheet', 'p&l', 'balance sheet'], array[]::text[], true),
 ('internal-team-one-chat',
- $t$Chatting with Team One about a client$t$,
- $b$On the client's profile, use the **Team One chat** panel ("Only FTG and Team One see this"). Type in "Message Team One…" and send. It shows when the client is assigned to Team One or already has messages.
+ $t$Chatting with a partner team about a client$t$,
+ $b$On the client's profile, each partner team has its own chat panel, such as **Team One chat** ("Only FTG and Team One see this"). Type in "Message Team One…" and send. A panel shows when that team has the client or already has messages.
 
-There is one thread per client, shared by all FTG staff and all Team One logins. The client never sees it. New Team One messages are listed on the **Team One** page under "New messages from Team One" and counted on its menu badge.
+There is one thread per client and team, shared by all FTG staff and that team's logins. The client never sees it. New messages are listed on **Partner Access** under "New messages from {team}" once you pick the team, and counted on its menu badge.
 
-Team One's messages also email accounting@, with their words, and Team One gets an email when we write, without ours.$b$,
- 'internal', 'team-one', array['team one chat', 'message team one', 'chat', 'internal chat', 'communicate'], array[]::text[], true),
+Team One's messages also email accounting@, with their words, and Team One gets an email when we write, without ours. Other partner teams are not emailed yet.$b$,
+ 'internal', 'team-one', array['team one chat', 'partner chat', 'message team one', 'chat', 'internal chat', 'communicate'], array[]::text[], true),
 ('internal-staff-onboarding',
- $t$Adding a staff member, admin or Team One login$t$,
- $b$**Staff → Add Staff**, type the email, pick **Staff**, **Admin** or **Team One**, then:
+ $t$Adding a staff member, admin or partner login$t$,
+ $b$**Staff → Add Staff**, type the email, pick **Staff**, **Admin** or **Partner** (for a partner, also the **Team**: Team One, LaFrenz Nickle CPA…), then:
 - **Assign Role** if they already have an account. The role applies at once.
 - **Send Invite** if they do not. The invite waits under "Waiting to sign up".
 
@@ -623,30 +626,32 @@ Team One's messages also email accounting@, with their words, and Team One gets 
 - **Send Invite sends no email, and the app has no sign-up page**, so an invited person cannot create their own account. Ask Angelo to set up the login.
 - The email must match exactly, including capital letters.
 - The suggestions include clients. Check you are not turning a client into staff.$b$,
- 'internal', 'staff', array['staff', 'onboarding', 'invite', 'new hire', 'add staff', 'role', 'admin', 'team one login'], array[]::text[], true),
+ 'internal', 'staff', array['staff', 'onboarding', 'invite', 'new hire', 'add staff', 'role', 'admin', 'team one login', 'partner login'], array[]::text[], true),
 ('internal-staff-manage',
  $t$Changing a role, deactivating or deleting a member$t$,
- $b$On **Staff**, use the **Admins / Staff / Team One** tabs.
+ $b$On **Staff**, use the **Admins / Staff / Partners** tabs.
 
-- **Role**: tap the role pill to switch Staff and Admin. You cannot change your own role or the last admin's. To change a Team One login's role, assign it again through **Add Staff**.
+- **Role**: tap the role pill to switch Staff and Admin. You cannot change your own role or the last admin's. To change a partner login's role or team, assign it again through **Add Staff**.
 - **Deactivate** (not admins): "Deactivate this member?" → **Yes, deactivate**. Reactivating is one tap.
 - **Delete** (not admins, not yourself): blocked if they have old Workflow records; deactivate them instead.
 
-A deactivated staff, admin or Team One login is signed straight out with "This account is switched off", and loses all staff access at once. Reactivate them to let them back in.$b$,
+A deactivated staff, admin or partner login is signed straight out with "This account is switched off", and loses all staff access at once. Reactivate them to let them back in.$b$,
  'internal', 'staff', array['change role', 'promote', 'demote', 'deactivate', 'delete staff', 'remove access', 'offboard', 'switched off'], array[]::text[], true),
 ('internal-roles',
- $t$What admins, staff and Team One can do$t$,
- $b$- **Admins** can do everything, including the **Staff** page (people and roles). Admins and Daja decide escalated Team One items.
-- **Staff** can do everything except the Staff page.
-- **Team One** see only **Clients** (the ones assigned to them, view and download only), **My Updates** and **Profile**. They send query sheets, P&Ls and balance sheets for our review and chat with us on each client.
+ $t$What admins, staff and partners can do$t$,
+ $b$- **Admins** can do everything, including the **Staff** page (people and roles) and adding a partner team on **Partner Access**. Admins and Daja decide escalated partner items.
+- **Staff** can do everything except those two.
+- **Partners** (Team One, LaFrenz Nickle CPA…) see only **Clients** (the ones given to their team, view and download only), **My Updates**, **How-to** and **Profile**. They send query sheets, P&Ls and balance sheets for our review and chat with us on each client.
 - **Clients** see only their own files and data. The database enforces this on every request.$b$,
- 'internal', 'staff', array['roles', 'permissions', 'admin', 'staff', 'team one', 'who can', 'access'], array[]::text[], true),
+ 'internal', 'staff', array['roles', 'permissions', 'admin', 'staff', 'team one', 'partner', 'who can', 'access'], array[]::text[], true),
 ('internal-financial-reports',
  $t$Financial Reports and client dashboards$t$,
- $b$**Financial Reports** lists the client financial dashboards. Inside one, the tabs are Dashboard, Profit & Loss, Balance Sheet, Financial Roadmap, Assumptions, FS-A and FS-R, plus **Findings for Review** and **TL;DR**, which only staff see.
+ $b$**Financial Reports** shows a card for each client with a financial dashboard, A–Z by company as on **Clients**, with their **Monthly** or **Quarterly CFO** level. Press a card to open their dashboard, or press **Dashboard** on the client's profile.
 
-The client opens theirs from **Profile → Financial Dashboard**. The list is built into the app, so adding a client's dashboard needs Angelo.$b$,
- 'internal', 'reports', array['financial reports', 'dashboard', 'client dashboard', 'p&l', 'balance sheet', 'roadmap', 'tldr'], array[]::text[], true),
+Inside one, the tabs are Dashboard, the month's **Overview**, Profit & Loss, Balance Sheet, Financial Roadmap, the **Budget** (such as "FY2027 Budget"), Assumptions, FS-A and FS-R, plus **Findings for Review** and **TL;DR**, which only staff see. Overview and Budget show when the client's workbook has them.
+
+The client opens theirs from the **Financial Reports** card on their **Dashboard**, or **Profile → Financial Dashboard**. The list is built into the app, so adding a client's dashboard needs Angelo.$b$,
+ 'internal', 'reports', array['financial reports', 'dashboard', 'client dashboard', 'cfo', 'monthly cfo', 'quarterly cfo', 'p&l', 'balance sheet', 'roadmap', 'budget', 'overview', 'tldr'], array[]::text[], true),
 ('internal-tax-docs-received',
  $t$Tax Docs Received$t$,
  $b$**Tax Docs Received** shows what one client has sent for the tax season, on FTG's tax documents checklist. Open the client's profile, choose the **TAX** tab and press **Tax Docs Received**. Or press **Tax Docs Received** in the menu (on a phone, **Profile → Tax Docs Received**) and press the client's card. The cards are A–Z, as on **Clients**, each with that client's accepted count. Clients are never added together.
@@ -705,7 +710,7 @@ Option 3 works for client logins only. Staff and Team One reset theirs with **Fo
  'internal', 'clients', array['client password', 'reset password', 'forgot password', 'cannot sign in', 'locked out', 'login help'], array[]::text[], true),
 ('internal-help-and-bugs',
  $t$Getting help or reporting a bug$t$,
- $b$Open **How-to** for every procedure with its video, including what clients and Team One are told. Or press the gold chat bubble and ask how something works, or describe the problem: what you pressed, what you expected, and what happened. It raises a ticket (numbered TKT-…) for the team.
+ $b$Open **How-to** for every procedure with its video, including what clients and partners are told. Or press the gold chat bubble and ask how something works, or describe the problem: what you pressed, what you expected, and what happened. It raises a ticket (numbered TKT-…) for the team.
 
 A conversation is not saved when you reload the page. The refresh icon starts a new one.$b$,
  'internal', 'help', array['bug', 'report a bug', 'ticket', 'help', 'broken', 'not working', 'support'], array[]::text[], true)
