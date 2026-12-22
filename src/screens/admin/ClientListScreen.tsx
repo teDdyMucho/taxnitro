@@ -25,6 +25,7 @@ import {
 } from '../../db/taxOnboarding';
 import { pullFromTaxNitro, describePull } from '../../lib/taxNitro';
 import { joinName } from '../../lib/personName';
+import { clientSortName, avatarGradient, mkInitials } from '../../lib/clientCard';
 import { useResponsive } from '../../hooks/useResponsive';
 import {
   PROGRESS_COLOR, PROGRESS_LABEL, effectiveProgress, type WorkProgress,
@@ -70,24 +71,6 @@ const PLAN_COLORS: Record<string, { bg: string; text: string; border: string }> 
   Pro:        { bg: '#FEF3C7', text: '#B5905B',  border: '#FDE68A' },
   Enterprise: { bg: '#F5F3FF', text: '#7C3AED',  border: '#DDD6FE' },
 };
-
-const AVATAR_GRADIENTS: [string, string][] = [
-  ['#E8B923', '#B5905B'],
-  ['#B5905B', '#8B6914'],
-  ['#3A3131', '#4A3E3E'],
-  ['#2C2320', '#3A3131'],
-  ['#B5905B', '#E8B923'],
-  ['#8B6914', '#B5905B'],
-];
-
-function avatarGradient(name: string): [string, string] {
-  const code = (name ?? '?').charCodeAt(0) % AVATAR_GRADIENTS.length;
-  return AVATAR_GRADIENTS[code];
-}
-
-function mkInitials(name: string) {
-  return (name ?? '?').split(' ').map(x => x[0]).join('').toUpperCase().slice(0, 2);
-}
 
 // ── Toast ─────────────────────────────────────────────────────────────────────
 
@@ -976,13 +959,10 @@ export function ClientListScreen({ onSelectClient }: Props) {
   // Search and the service filter narrow the same list, in that order.
   // A client with no services recorded is treated as BK, which is what the
   // rest of the app assumes too.
-  // What a card sorts under: the company where there is one, the person
-  // otherwise — the spec has BK, CFO and YER clients filed by business.
-  // Camaree, app notes 6a: "sorting should go by Last Name (if entered)". The
-  // last name where there is one; otherwise what it sorted by before — the
-  // company, then the person's full name.
-  const sortName = (c: Profile) =>
-    (c.last_name?.trim() || c.company_name?.trim() || c.full_name || '').toLowerCase();
+  // What a card sorts under: the company, then the last name, then the full
+  // name (lib/clientCard.ts). It went by last name first (Camaree, app notes
+  // 6a) until she asked for "alphabetically by the company name".
+  const sortName = clientSortName;
 
   /** The furthest-behind label among the services in view, as a rank. */
   const progressRank = (c: Profile) => {

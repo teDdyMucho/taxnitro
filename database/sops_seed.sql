@@ -22,7 +22,7 @@
 -- what a tax client chooses on upload, and the Tax Docs Received page.
 --
 -- Updated 2026-12-22: Tax Docs Received is per client, on their profile. Staff
--- can label a file, and only accepted files count.
+-- can label a file, and only accepted files count. Clients sort by company.
 --
 -- 28 for clients, 10 for Team One, 27 internal. The audience is a security
 -- boundary, enforced by RLS (sops.sql, sops_team_one.sql), not a label.
@@ -476,7 +476,7 @@ The client gets a welcome email, "Your Finance Therapy Group portal is ready", f
 - Type in **Search by client name, business name or email…**
 - Tap **Total / Active / Paused / Closed** to filter, and tap again to clear.
 - **TAX / YER / BK / CFO** filter by service.
-- Sort by **Name** (last name, then company) or **Progress** (least advanced first).
+- Sort by **Name** (A–Z by company name; a client with no company by last name) or **Progress** (least advanced first).
 
 Tap a card to open the profile. On each card, the checklist icon shows that client's **Required Documents** for the month, and the gear opens **Update Profile**.$b$,
  'internal', 'clients', array['find client', 'search', 'client list', 'filter', 'sort', 'active', 'paused', 'closed'], array[]::text[], true),
@@ -649,7 +649,7 @@ The client opens theirs from **Profile → Financial Dashboard**. The list is bu
  'internal', 'reports', array['financial reports', 'dashboard', 'client dashboard', 'p&l', 'balance sheet', 'roadmap', 'tldr'], array[]::text[], true),
 ('internal-tax-docs-received',
  $t$Tax Docs Received$t$,
- $b$**Tax Docs Received** shows what one client has sent for the tax season, on FTG's tax documents checklist. Open the client's profile, choose the **TAX** tab and press **Tax Docs Received**. Or press **Tax Docs Received** in the menu (on a phone, **Profile → Tax Docs Received**) and pick the client. Clients are never added together.
+ $b$**Tax Docs Received** shows what one client has sent for the tax season, on FTG's tax documents checklist. Open the client's profile, choose the **TAX** tab and press **Tax Docs Received**. Or press **Tax Docs Received** in the menu (on a phone, **Profile → Tax Docs Received**) and press the client's card. The cards are A–Z, as on **Clients**, each with that client's accepted count. Clients are never added together.
 
 - **Only accepted files count.** One still waiting, or sent back, is listed on its line and says so. Accept or reject on the **Documents** page as usual.
 - When a tax client uploads, they choose what each file is: a line of the checklist, and for proof of income one of **W-2**, **1099**, **1098** or **Other Income Statement**. The file's name starts with that label, such as "W-2 — acme.pdf".
